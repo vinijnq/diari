@@ -29,9 +29,7 @@ data class Model(
     }
 
     companion object {
-        private const val CHAT = "/api/v1/chat/completions"
-
-        /** The models that can hold a written conversation, in the order OpenRouter gave them. */
+        /** The models that answer in writing, in the order OpenRouter gave them. */
         fun parse(answer: String, today: LocalDate = LocalDate.now()): List<Model> {
             val data = JSONObject(answer).getJSONArray("data")
             return (0 until data.length()).mapNotNull { one(data.getJSONObject(it), today) }
@@ -39,8 +37,6 @@ data class Model(
 
         private fun one(json: JSONObject, today: LocalDate): Model? {
             val id = json.text("id") ?: return null
-            val endpoints = json.optJSONArray("endpoints")
-            if (endpoints != null && CHAT !in endpoints.texts()) return null
             val gives = json.optJSONObject("architecture")?.optJSONArray("output_modalities")
             if (gives != null && "text" !in gives.texts()) return null
             val leaves = json.text("expiration_date")?.take(10)?.let(::dateOf)

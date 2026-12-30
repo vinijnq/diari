@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -40,10 +41,14 @@ fun Locked(lock: Lock, today: LocalDate, onAsk: () -> Unit, content: @Composable
     LaunchedEffect(lock.isClosed) {
         if (lock.isClosed) arrival.snapTo(0f) else arrival.animateTo(1f, spring(stiffness = 180f))
     }
+    // He may be back from copying a key somewhere, and finds the screen he left.
+    val places = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize().background(DiariTheme.colors.background)) {
         if (lock.isClosed || arrival.value < 1f) ClosedPage(today, onAsk)
         if (!lock.isClosed) {
-            Box(Modifier.graphicsLayer { alpha = arrival.value }) { content() }
+            Box(Modifier.graphicsLayer { alpha = arrival.value }) {
+                places.SaveableStateProvider("diario") { content() }
+            }
         }
     }
 }
