@@ -1,9 +1,6 @@
 package com.vinijnq.diari.diary
 
-import android.system.Os
-import android.system.OsConstants
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
@@ -27,30 +24,7 @@ class PageFiles(private val folder: File) {
     }
 
     @Throws(IOException::class)
-    fun write(page: Page) {
-        if (!folder.isDirectory && !folder.mkdirs() && !folder.isDirectory) throw IOException("No folder $folder")
-        val target = fileOf(page.date)
-        val draft = File(folder, target.name + ".novo")
-        FileOutputStream(draft).use {
-            it.write(encode(page).toByteArray())
-            it.flush()
-            it.fd.sync()
-        }
-        if (!draft.renameTo(target)) throw IOException("Could not replace $target")
-        syncFolder()
-    }
-
-    /** Makes the rename itself survive a power cut. Best effort: the text is already on disk. */
-    private fun syncFolder() {
-        runCatching {
-            val fd = Os.open(folder.path, OsConstants.O_RDONLY, 0)
-            try {
-                Os.fsync(fd)
-            } finally {
-                Os.close(fd)
-            }
-        }
-    }
+    fun write(page: Page) = fileOf(page.date).replaceWith(encode(page))
 
     private fun fileOf(date: LocalDate) = File(folder, "$date$EXTENSION")
 
