@@ -1,0 +1,74 @@
+# Do not rename or recreate this file: GitHub would count the runs from 1 again, and Android refuses to update an app
+# to a lower number.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+# One release at a time, never cut in half. While one runs, only the newest push waits: it holds the others' changes.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release:
+    name: Build and release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # to publish the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build
+
+      # SIGNING_KEY is one line: the private key and its certificate, both in base64, with a dot between them.
+      # The diary lives only on the phone, and a new signature would force an uninstall that erases it. So there is no
+      # release without the key, nor with a key other than the last release's.
+      - name: Sign
+        id: sign
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::The build passed, but there is no release: the SIGNING_KEY secret is missing."
+            exit 0
+          fi
+          umask 077
+          SIGNING_KEY=$(tr -d '[:space:]' <<< "$SIGNING_KEY")
+          base64 -d <<< "${SIGNING_KEY%%.*}" > "$RUNNER_TEMP/key"
+          base64 -d <<< "${SIGNING_KEY##*.}" > "$RUNNER_TEMP/certificate"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          signer() { "$apksigner" verify --print-certs "$1" | grep -m1 'certificate SHA-256'; }
+
+          "$apksigner" sign --key "$RUNNER_TEMP/key" --cert "$RUNNER_TEMP/certificate" --v4-signing-enabled false \
+            --out diari.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          rm "$RUNNER_TEMP/key"
+          signer diari.apk
+
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq length)
+          if [ "$releases" != 0 ]; then
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern diari.apk --output "$RUNNER_TEMP/last.apk"
+            if [ "$(signer diari.apk)" != "$(signer "$RUNNER_TEMP/last.apk")" ]; then
+              echo "::error::SIGNING_KEY is not the key of the last release. Put the original key back."
+              exit 1
+            fi
+          fi
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # The file keeps its name, so releases/latest/download/diari.apk is always the newest one.
+      - name: Publish
+        if: steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v0.1.$GITHUB_RUN_NUMBER" diari.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "diari 0.1.$GITHUB_RUN_NUMBER" --generate-notes
