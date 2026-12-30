@@ -20,8 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -119,7 +119,8 @@ private fun ModelChoice(settings: Settings, onModels: () -> Unit) {
 private fun KeyChoice(settings: Settings) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    val field = rememberTextFieldState()
+    // Not saved with the state of the app: a key half typed is written nowhere.
+    val field = remember { TextFieldState() }
     val place = remember { FocusRequester() }
     val value = rememberStyle(rememberCuts().body, 28.sp)
     var changing by remember { mutableStateOf(false) }

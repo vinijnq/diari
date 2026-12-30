@@ -28,10 +28,10 @@ class FakeNetwork {
 
         private fun model(
             id: String, name: String, reads: String, writes: String, context: Int, mind: Double? = null,
-            leaves: String? = null, gives: String = "text", endpoint: String = "/api/v1/chat/completions",
+            leaves: String? = null, gives: String = "text",
         ) = """{"id":"$id","name":"$name","context_length":$context,
             "pricing":{"prompt":"$reads","completion":"$writes"},
-            "architecture":{"output_modalities":["$gives"]},"endpoints":["$endpoint"],
+            "architecture":{"output_modalities":["$gives"]},
             "expiration_date":${leaves?.let { "\"$it\"" }}
             ${mind?.let { ""","benchmarks":{"artificial_analysis":{"intelligence_index":$it},"design_arena":[]}""" }.orEmpty()}}"""
 
@@ -43,7 +43,6 @@ class FakeNetwork {
             model("casa/auto", "Escolha automática", "-1", "-1", 2_000_000),
             model("serra/velha", "Serra: Velha", "0", "0", 8_000, leaves = "2020-01-01"),
             model("serra/pincel", "Serra: Pincel", "0", "0", 8_000, gives = "image"),
-            model("serra/busca", "Serra: Busca", "0", "0", 8_000, endpoint = "/api/v1/embeddings"),
         ).joinToString(",", """{"data":[""", "]}")
     }
 }
