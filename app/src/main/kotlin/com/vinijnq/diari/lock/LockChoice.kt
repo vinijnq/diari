@@ -41,7 +41,7 @@ fun LockChoice(lock: Lock, ask: (title: String, onYes: () -> Unit) -> Unit) {
         }
         Explained(
             if (impossible) "Teu celular tá sem senha. Põe uma nos ajustes dele e volta aqui."
-            else "A senha do celular também abre. Pede de novo depois de 30 segundos fora do app.",
+            else "A senha do celular também abre. Pede de novo depois de 30 segundos fora do app. Ligada, não dá pra tirar print do diário.",
             Modifier.padding(top = 4.dp, end = 58.dp),
         )
     }
