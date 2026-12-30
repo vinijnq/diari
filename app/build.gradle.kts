@@ -15,8 +15,6 @@ android {
         applicationId = "com.vinijnq.diari"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
     }
 
     buildTypes {
@@ -25,7 +23,14 @@ android {
                 enable = true
             }
         }
+        // A release has another signature, so the two must be different apps to live on one phone.
+        debug {
+            applicationIdSuffix = ".debug"
+        }
     }
+
+    // Unit tests run against the code that ships, which CI has already compiled.
+    testBuildType = "release"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -34,6 +39,17 @@ android {
 
     buildFeatures {
         compose = true
+    }
+}
+
+// CI numbers each release. Read only when the build runs, so that a new number keeps the configuration cache.
+val number = providers.environmentVariable("VERSION_CODE").orElse("1").map { it.toInt() }
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach {
+            it.versionCode = number
+            it.versionName = number.map { n -> "0.1.$n" }
+        }
     }
 }
 

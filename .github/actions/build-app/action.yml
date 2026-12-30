@@ -1,0 +1,34 @@
+name: Build
+description: Builds the release APK, unsigned, and runs lint and the unit tests on that same code.
+
+runs:
+  using: composite
+  steps:
+    # Gradle, the dependencies in the form Gradle uses them, and the configured build. Saved only when a file in the
+    # key changes, so an ordinary run spends nothing on saving. No restore-keys: old versions would pile up in it.
+    # Nothing secret can get in here, because the signing key only shows up after the build, outside Gradle.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/wrapper
+          ~/.gradle/caches
+          ~/.m2/repository/org/robolectric
+          .gradle/configuration-cache
+          !~/.gradle/caches/build-cache-1
+          !~/.gradle/caches/*/fileHashes
+          !~/.gradle/caches/**/*.lock
+        key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/**', '.github/actions/build-app/action.yml') }}
+
+    # The runner already has JDK 21 and the Android SDK, so there is nothing to install.
+    # The JVM lives for one build and never gets warm: the quick compiler alone (level 1) beats the default by far, and
+    # Kotlin inside Gradle saves starting a second JVM. lintRelease already does everything that lintVital does.
+    - shell: bash
+      env:
+        VERSION_CODE: ${{ github.workflow == 'Release' && github.run_number || '1' }}
+      run: |
+        export JAVA_HOME="$JAVA_HOME_21_X64"
+        ./gradlew :app:assembleRelease :app:lintRelease :app:test \
+          --no-daemon --no-build-cache --console=plain \
+          -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=512m" \
+          -Pkotlin.compiler.execution.strategy=in-process \
+          -x lintVitalAnalyzeRelease
