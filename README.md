@@ -18,9 +18,19 @@ A assinatura vem do secret `SIGNING_KEY`. Essa chave nunca pode mudar: com outra
 
 ## Onde fica cada coisa
 
-- `app/src/main/kotlin/com/vinijnq/diari/DiariApp.kt`: a raiz do app, por enquanto uma tela em branco.
-- `app/src/main/kotlin/com/vinijnq/diari/ui/`: o nosso próprio kit de UI.
+- `DiariApp.kt`: a raiz do app, com as páginas dos dias e a lista.
+- `diary/`: os dias, quando um vira o outro e como tudo é salvo.
+- `page/`: a página, o texto, o cursor e o gesto de terminar.
+- `days/`: a lista de dias.
+- `example/`: como as marcas e as perguntas da IA vão ficar. Ainda escondida.
+- `ui/`: o nosso próprio kit de UI, com as cores e a Literata.
 - `gradle/libs.versions.toml`: todas as versões.
+
+O código fica em `app/src/main/kotlin/com/vinijnq/diari/`.
+
+## O diário fica só no celular
+
+Um arquivo de texto por dia, em `files/dias/`, salvo a cada tecla. Não tem cópia em outro lugar: apagar o app apaga o diário.
 
 ## Sem Material
 

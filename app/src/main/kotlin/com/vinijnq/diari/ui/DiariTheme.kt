@@ -8,15 +8,40 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** Colors of our own UI kit. Black and white are placeholders until the look is decided. */
+/** Colors of our own UI kit. [ai] and [aiWash] belong to the AI alone: nothing else in the app is green. */
 @Immutable
 data class DiariColors(
     val background: Color,
     val text: Color,
+    val soft: Color,
+    val hairline: Color,
+    val selection: Color,
+    val ai: Color,
+    val aiWash: Color,
+    val dark: Boolean,
 )
 
-private val LightColors = DiariColors(background = Color.White, text = Color.Black)
-private val DarkColors = DiariColors(background = Color.Black, text = Color.White)
+private val LightColors = DiariColors(
+    background = Color(0xFFFCFCFB),
+    text = Color(0xFF18181A),
+    soft = Color(0xFF75757A),
+    hairline = Color(0xFFB9B9BC),
+    selection = Color(0x2418181A),
+    ai = Color(0xFF1C603C),
+    aiWash = Color(0xFFDEECE0),
+    dark = false,
+)
+
+private val DarkColors = DiariColors(
+    background = Color(0xFF121213),
+    text = Color(0xFFE6E5E1),
+    soft = Color(0xFF96959A),
+    hairline = Color(0xFF5A5A5E),
+    selection = Color(0x33E6E5E1),
+    ai = Color(0xFF8CCBA3),
+    aiWash = Color(0xFF1E3528),
+    dark = true,
+)
 
 private val LocalDiariColors = staticCompositionLocalOf { LightColors }
 

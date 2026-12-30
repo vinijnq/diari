@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Only paints the window before Compose draws. Keep it in step with DiariColors.background. -->
     <style name="Theme.Diari" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">@android:color/white</item>
+        <!-- Paints the window before Compose draws. Keep it in step with DiariColors.background. -->
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:isLightTheme">true</item>
+        <!-- No underline that comes and goes under the word being typed. -->
+        <item name="android:candidatesTextStyleSpans">@string/plain</item>
     </style>
 </resources>

@@ -7,13 +7,21 @@ import androidx.activity.enableEdgeToEdge
 import com.vinijnq.diari.ui.DiariTheme
 
 class MainActivity : ComponentActivity() {
+    private val diary get() = (application as DiariApplication).diary
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        window.isNavigationBarContrastEnforced = false
         setContent {
             DiariTheme {
-                DiariApp()
+                DiariApp(diary)
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        diary.flush()
     }
 }

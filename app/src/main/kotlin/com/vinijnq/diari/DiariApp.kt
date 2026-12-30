@@ -1,18 +1,160 @@
 package com.vinijnq.diari
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.vinijnq.diari.days.DaysScreen
+import com.vinijnq.diari.diary.Diary
+import com.vinijnq.diari.example.ExampleScreen
+import com.vinijnq.diari.page.DayHeader
+import com.vinijnq.diari.page.OpenDayPage
+import com.vinijnq.diari.page.PastDayPage
+import com.vinijnq.diari.page.WritingState
+import com.vinijnq.diari.page.openPauseAfter
 import com.vinijnq.diari.ui.DiariTheme
+import java.time.LocalDate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** The app's root. Blank on purpose until the first screen exists. */
+private enum class Place { Pages, Days, Example }
+
+/**
+ * The app's root. It opens on today's page, ready to write.
+ *
+ * Older days are the pages to the left. Tapping the date steps back and shows all of them in a list.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun DiariApp() {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(DiariTheme.colors.background),
-    )
+fun DiariApp(diary: Diary) {
+    var place by rememberSaveable { mutableStateOf(Place.Pages) }
+    val today = diary.openDate
+    val days = remember(diary.pastDays, today) { diary.pastDays + today }
+    val pager = rememberPagerState(initialPage = days.lastIndex) { days.size }
+    val writing = remember { WritingState().apply { if (!diary.isFinished) write() } }
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    // The day whose number travels between its page and the list.
+    var traveling by remember { mutableStateOf(today) }
+
+    KeepUpWithTheDay(diary, writing) { place == Place.Pages && pager.settledPage == days.lastIndex }
+
+    LaunchedEffect(today) {
+        if (pager.currentPage != days.lastIndex) pager.animateScrollToPage(days.lastIndex)
+    }
+    LaunchedEffect(pager, days) {
+        // Turning to another day puts the keyboard away.
+        snapshotFlow { pager.targetPage }.collect { if (it != days.lastIndex) writing.rest() }
+    }
+    BackHandler(place == Place.Pages && pager.currentPage != days.lastIndex) {
+        scope.launch { pager.animateScrollToPage(days.lastIndex) }
+    }
+    BackHandler(place != Place.Pages) {
+        place = if (place == Place.Example) Place.Days else Place.Pages
+    }
+
+    SharedTransitionLayout(Modifier.fillMaxSize().background(DiariTheme.colors.background)) {
+        AnimatedContent(
+            targetState = place,
+            transitionSpec = {
+                fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
+                    fadeOut(spring(stiffness = Spring.StiffnessMedium))
+            },
+            label = "place",
+        ) { shown ->
+            val travel = rememberTravel(this@SharedTransitionLayout, this@AnimatedContent)
+            when (shown) {
+                Place.Pages -> HorizontalPager(pager, key = { days[it].toEpochDay() }) { index ->
+                    val date = days[index]
+                    val header = @androidx.compose.runtime.Composable {
+                        DayHeader(
+                            date = date,
+                            today = today,
+                            onOpenDays = {
+                                traveling = date
+                                writing.rest()
+                                place = Place.Days
+                            },
+                            numberModifier = travel.number(date, date == traveling),
+                            weekdayModifier = travel.weekday(date, date == traveling),
+                        )
+                    }
+                    if (date == today) {
+                        OpenDayPage(diary, writing, rememberScrollState(), header)
+                    } else {
+                        val page = remember(date) { diary.read(date) }
+                        if (page != null) PastDayPage(page, rememberScrollState(), header)
+                    }
+                }
+
+                Place.Days -> DaysScreen(
+                    days = days,
+                    today = today,
+                    read = diary::read,
+                    list = list,
+                    travel = travel,
+                    traveling = traveling,
+                    onDay = { date ->
+                        traveling = date
+                        scope.launch { pager.scrollToPage(days.indexOf(date)) }
+                        place = Place.Pages
+                    },
+                    // Hidden until answering a question there is smooth.
+                    onExample = null,
+                )
+
+                Place.Example -> ExampleScreen()
+            }
+        }
+    }
+}
+
+/** Notices the turn of the day and the return after a pause, for as long as the app is on the screen. */
+@Composable
+private fun KeepUpWithTheDay(diary: Diary, writing: WritingState, isOnToday: () -> Boolean) {
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(diary, owner) {
+        var day: LocalDate = diary.open.date
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                diary.refresh()
+                if (diary.open.date != day) {
+                    day = diary.open.date
+                    writing.write()
+                } else {
+                    writing.openPauseAfter(diary)
+                    if (isOnToday() && writing.isWriting) writing.write()
+                }
+                // Until it leaves the screen, only the day can change.
+                while (diary.open.date == day) {
+                    delay(20_000)
+                    diary.refresh()
+                }
+            }
+        }
+    }
 }
