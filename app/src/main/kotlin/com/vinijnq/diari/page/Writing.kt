@@ -72,6 +72,8 @@ fun Writing(
         modifier
             .fillMaxWidth()
             .onPlaced { follow?.place(state, it) },
+        // When the page asks for more height than the text has, the view itself has to be that tall.
+        propagateMinConstraints = true,
     ) {
         AndroidView(
             factory = { context ->

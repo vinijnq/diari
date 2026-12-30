@@ -40,7 +40,7 @@ class Trouble(val kind: Kind) : IOException(kind.name) {
  * nothing at all (`zdr`), and only when this model has none it accepts the ones that do not collect. There is no
  * third step: a model that is only offered by providers that collect is not used.
  */
-class OpenRouter(
+class OpenRouterMind(
     private val settings: AiSettings,
     private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) : Mind {
@@ -152,6 +152,10 @@ class OpenRouter(
                     connection.readTimeout = 90_000
                     connection.doOutput = true
                     connection.useCaches = false
+                    // Neither the key nor the page ever follows a redirect to somewhere else.
+                    connection.instanceFollowRedirects = false
+                    // Left alone, Android would send the phone's model.
+                    connection.setRequestProperty("User-Agent", "diari")
                     connection.setRequestProperty("Authorization", "Bearer $key")
                     connection.setRequestProperty("Content-Type", "application/json")
                     connection.outputStream.use { it.write(body.toByteArray()) }

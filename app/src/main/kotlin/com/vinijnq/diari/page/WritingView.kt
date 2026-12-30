@@ -87,6 +87,17 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
     /** Where the line that [mark] ends on is over, as if nothing had stepped aside. */
     fun cutOf(mark: MarkLook): Float = marks.cutOf(mark)
 
+    /** How tall the text is by itself, whatever height the view was given. */
+    fun heightOfText(width: Int): Int {
+        if (layout?.width != width - totalPaddingLeft - totalPaddingRight) {
+            measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        }
+        return layout.height + paddingTop + paddingBottom
+    }
+
+    /** Compose leaves the height it once asked for here for good, and the page would never shrink back after a question. */
+    override fun getSuggestedMinimumHeight(): Int = 0
+
     /** Space under the text for the next line. A short text that rests in the middle of a page does not need it. */
     var hasRoom: Boolean = true
         set(value) {
@@ -263,10 +274,12 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
     override fun scrollTo(x: Int, y: Int) = super.scrollTo(0, 0)
 
     /** Where the lines step aside the page is drawn in parts, each a little lower, so no word changes place in its line. */
-    override fun onDraw(canvas: Canvas) = marks.inParts(canvas) { drawPage(canvas) }
+    override fun onDraw(canvas: Canvas) {
+        marks.draw(canvas)
+        marks.inParts(canvas) { drawPage(canvas) }
+    }
 
     private fun drawPage(canvas: Canvas) {
-        marks.draw(canvas)
         drawSelection(canvas)
         super.onDraw(canvas)
         val layout = layout ?: return
@@ -309,6 +322,9 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
     }
 
     private fun shiftAt(y: Float) = marks.shiftSeenAt(y)
+
+    /** How far down the line at [y] is from where it would be with nothing open. */
+    internal fun shiftOf(y: Float) = marks.shiftOf(y)
 
     /** One box per line that the letters from [from] to [to] go through. */
     internal fun boxes(from: Int, to: Int): List<RectF> {

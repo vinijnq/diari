@@ -26,9 +26,8 @@ import kotlinx.coroutines.withContext
 class Questions(
     folder: File,
     private val diary: Diary,
-    private val settings: AiSettings,
+    mind: Mind,
     private val scope: CoroutineScope,
-    mind: Mind = OpenRouter(settings),
     private val writer: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { Thread(it, "diari-perguntas") },
 ) {
     private val files = ReadingFiles(File(folder, "perguntas"))
@@ -97,7 +96,6 @@ class Questions(
     /** He is writing again: whatever is being thought is about a page that will change. */
     fun stop() {
         job?.cancel()
-        notes?.cancel()
         busy = null
         trouble = null
     }
@@ -142,7 +140,8 @@ class Questions(
     fun forget(date: LocalDate) {
         val wasReading = busy == Busy.WithTheDay
         stop()
-        readings.remove(date)
+        notes?.cancel()
+        stateOf(date).value = Reading()
         saver.drop(date) {
             files.delete(date)
             notebook.delete(date)
@@ -165,8 +164,8 @@ class Questions(
 
     private fun ask(about: Busy, work: suspend () -> Unit) {
         job?.cancel()
-        // The notebook can wait. It is caught up after the next reading.
-        notes?.cancel()
+        // This reading catches the notebook up again when it ends.
+        if (about == Busy.WithTheDay) notes?.cancel()
         busy = about
         trouble = null
         lateinit var mine: Job

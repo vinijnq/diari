@@ -70,10 +70,12 @@ internal class Marks(private val view: WritingView) {
         }
     }
 
+    /** Goes under the letters of every part, and each box moves with its own line. */
     fun draw(canvas: Canvas) {
         for (look in looks) {
             if (look.dots <= 0f && look.open <= 0f) continue
             for (box in view.boxes(look.from, look.to)) {
+                box.offset(0f, shiftOf(box.centerY()))
                 highlight(canvas, box, look.open.coerceIn(0f, 1f))
                 dots(canvas, box, look.dots, 1f - look.open.coerceIn(0f, 1f))
             }

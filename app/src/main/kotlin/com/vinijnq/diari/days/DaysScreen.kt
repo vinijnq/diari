@@ -51,7 +51,6 @@ fun DaysScreen(
     travel: Travel,
     traveling: LocalDate,
     onDay: (LocalDate) -> Unit,
-    onExample: (() -> Unit)?,
     onSettings: () -> Unit,
 ) {
     val colors = DiariTheme.colors
@@ -86,13 +85,6 @@ fun DaysScreen(
                     DayLine(date, read, travel, date == traveling, Modifier.column().tappable("Abrir") { onDay(date) })
                 }
             }
-        }
-        if (onExample != null) item(key = "exemplo") {
-            BasicText(
-                "Página de exemplo das perguntas",
-                Modifier.column().padding(top = 36.dp).tappable("Abrir", onExample).padding(vertical = 12.dp),
-                style = rememberStyle(cuts.month).copy(color = colors.ai),
-            )
         }
     }
 }

@@ -73,23 +73,22 @@ private fun String.nearest(quote: String, hint: Int): Int? {
 fun findQuote(text: String, quoted: String): IntRange? {
     val wanted = quoted.trim().trim('"', '“', '”', '\'', '«', '»', '.', ',', ';', ':', '…', ' ', '\n')
     if (wanted.count(Char::isLetterOrDigit) < 3) return null
-    text.indexOf(wanted).let { if (it >= 0) return it until it + wanted.length }
-
     val (page, at) = text.plain()
     val (words, _) = wanted.plain()
     if (words.isEmpty()) return null
-    var found = page.indexOf(words)
+    var found = text.indexOf(wanted)
+    if (found >= 0 && text.isWhole(found, wanted.length)) return found until found + wanted.length
+    found = page.indexOf(words)
     while (found >= 0) {
-        // Whole words only: "ela" is not inside "aquela".
-        val before = page.getOrNull(found - 1)
-        val after = page.getOrNull(found + words.length)
-        if (before?.isLetterOrDigit() != true && after?.isLetterOrDigit() != true) {
-            return at[found]..at[found + words.length - 1]
-        }
+        if (page.isWhole(found, words.length)) return at[found]..at[found + words.length - 1]
         found = page.indexOf(words, found + 1)
     }
     return null
 }
+
+/** Whole words only: "ela" is not inside "aquela". */
+private fun String.isWhole(at: Int, length: Int): Boolean =
+    getOrNull(at - 1)?.isLetterOrDigit() != true && getOrNull(at + length)?.isLetterOrDigit() != true
 
 /** Lower case, one space between words and plain punctuation, with where each character came from. */
 private fun String.plain(): Pair<String, IntArray> {

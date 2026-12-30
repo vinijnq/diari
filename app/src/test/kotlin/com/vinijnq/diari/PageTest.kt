@@ -7,13 +7,11 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.vinijnq.diari.diary.Page
 import com.vinijnq.diari.diary.PageFiles
@@ -25,7 +23,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -192,28 +189,6 @@ class PageTest {
         rule.waitForIdle()
         shot("volta")
         assertTrue(views().any { it.text.toString() == "O que passou, passou." })
-    }
-
-    @Ignore("The page is hidden: answering a question never settles")
-    @Test
-    fun `the example shows its marks and opens a question`() {
-        rule.onNodeWithText(diary.open.date.dayOfMonth.toString()).performClick()
-        rule.onNodeWithText("Página de exemplo das perguntas").performClick()
-        rule.waitForIdle()
-        shot("exemplo")
-        pullUp(200)
-        rule.waitForIdle()
-        shot("exemplo-marcas")
-        rule.onNodeWithText("caminho mais longo", substring = true).performSemanticsAction(SemanticsActions.OnClick)
-        rule.waitForIdle()
-        shot("exemplo-pergunta")
-        type("Uma rua de pedra que quase ninguém usa.")
-        rule.waitForIdle()
-        shot("exemplo-resposta")
-        rule.onNodeWithText("caminho mais longo", substring = true).performSemanticsAction(SemanticsActions.OnClick)
-        rule.waitForIdle()
-        shot("exemplo-guardada")
-        assertEquals(null, saved?.text)
     }
 
     private companion object {

@@ -28,9 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.vinijnq.diari.ai.Questions
 import com.vinijnq.diari.days.DaysScreen
 import com.vinijnq.diari.diary.Diary
-import com.vinijnq.diari.example.ExampleScreen
 import com.vinijnq.diari.page.DayHeader
 import com.vinijnq.diari.page.OpenDayPage
 import com.vinijnq.diari.page.PastDayPage
@@ -44,7 +44,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Place { Pages, Days, Example, Settings, Models }
+private enum class Place { Pages, Days, Settings, Models }
 
 /**
  * The app's root. It opens on today's page, ready to write.
@@ -53,7 +53,7 @@ private enum class Place { Pages, Days, Example, Settings, Models }
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun DiariApp(diary: Diary, settings: Settings) {
+fun DiariApp(diary: Diary, questions: Questions, settings: Settings) {
     var place by rememberSaveable { mutableStateOf(Place.Pages) }
     val today = diary.openDate
     val days = remember(diary.pastDays, today) { diary.pastDays + today }
@@ -71,7 +71,7 @@ fun DiariApp(diary: Diary, settings: Settings) {
         place = Place.Settings
     }
 
-    KeepUpWithTheDay(diary, writing) { place == Place.Pages && pager.settledPage == days.lastIndex }
+    KeepUpWithTheDay(diary, questions, writing) { place == Place.Pages && pager.settledPage == days.lastIndex }
 
     LaunchedEffect(today) {
         if (pager.currentPage != days.lastIndex) pager.animateScrollToPage(days.lastIndex)
@@ -85,7 +85,6 @@ fun DiariApp(diary: Diary, settings: Settings) {
     }
     BackHandler(place != Place.Pages) {
         place = when (place) {
-            Place.Example -> Place.Days
             Place.Models -> Place.Settings
             Place.Settings -> beforeSettings
             else -> Place.Pages
@@ -119,10 +118,10 @@ fun DiariApp(diary: Diary, settings: Settings) {
                         )
                     }
                     if (date == today) {
-                        OpenDayPage(diary, writing, rememberScrollState(), header)
+                        OpenDayPage(diary, questions, writing, rememberScrollState(), openSettings, header)
                     } else {
                         val page = remember(date) { diary.read(date) }
-                        if (page != null) PastDayPage(page, rememberScrollState(), header)
+                        if (page != null) PastDayPage(page, questions, rememberScrollState(), header)
                     }
                 }
 
@@ -138,12 +137,8 @@ fun DiariApp(diary: Diary, settings: Settings) {
                         scope.launch { pager.scrollToPage(days.indexOf(date)) }
                         place = Place.Pages
                     },
-                    // Hidden until answering a question there is smooth.
-                    onExample = null,
                     onSettings = openSettings,
                 )
-
-                Place.Example -> ExampleScreen()
 
                 Place.Settings -> SettingsScreen(settings, onModels = { place = Place.Models })
 
@@ -155,7 +150,7 @@ fun DiariApp(diary: Diary, settings: Settings) {
 
 /** Notices the turn of the day and the return after a pause, for as long as the app is on the screen. */
 @Composable
-private fun KeepUpWithTheDay(diary: Diary, writing: WritingState, isOnToday: () -> Boolean) {
+private fun KeepUpWithTheDay(diary: Diary, questions: Questions, writing: WritingState, isOnToday: () -> Boolean) {
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(diary, owner) {
         var day: LocalDate = diary.open.date
@@ -169,6 +164,7 @@ private fun KeepUpWithTheDay(diary: Diary, writing: WritingState, isOnToday: () 
                     writing.openPauseAfter(diary)
                     if (isOnToday() && writing.isWriting) writing.write()
                 }
+                questions.resume()
                 // Until it leaves the screen, only the day can change.
                 while (diary.open.date == day) {
                     delay(20_000)
