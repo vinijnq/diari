@@ -287,6 +287,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         marks.inParts(canvas) { drawPage(canvas) }
     }
 
+    @SuppressLint("WrongCall") // Still inside onDraw, only once for each part.
     private fun drawPage(canvas: Canvas) {
         drawSelection(canvas)
         super.onDraw(canvas)
