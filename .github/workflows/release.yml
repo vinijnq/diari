@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/build
+      - uses: ./.github/actions/build-app
 
       # SIGNING_KEY is one line: the private key and its certificate, both in base64, with a dot between them.
       # The diary lives only on the phone, and a new signature would force an uninstall that erases it. So there is no
