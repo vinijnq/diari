@@ -1,17 +1,24 @@
 package com.vinijnq.diari
 
+import android.app.KeyguardManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.vinijnq.diari.diary.Page
 import com.vinijnq.diari.diary.PageFiles
@@ -29,6 +36,7 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -189,6 +197,61 @@ class PageTest {
         rule.waitForIdle()
         shot("volta")
         assertTrue(views().any { it.text.toString() == "O que passou, passou." })
+    }
+
+    @Test
+    fun `searching opens the day at the passage`() {
+        rule.onNodeWithText(diary.open.date.dayOfMonth.toString()).performClick()
+        rule.onNodeWithContentDescription("Procurar").performTextInput("passou")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("O que passou, passou.").fetchSemanticsNodes().isNotEmpty() }
+        shot("busca")
+        rule.onNodeWithText("O que passou, passou.").performClick()
+        rule.mainClock.autoAdvance = false
+        repeat(40) { rule.mainClock.advanceTimeByFrame() }
+        val old = views().first { it.text.toString() == "O que passou, passou." }
+        assertEquals(6 to 12, old.selectionStart to old.selectionEnd)
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(old.selectionStart, old.selectionEnd)
+    }
+
+    @Test
+    fun `holding a day asks and then erases it`() {
+        val note = File(rule.activity.filesDir, "caderno/$YESTERDAY.json").apply { parentFile!!.mkdirs(); writeText("{}") }
+        rule.onNodeWithText(diary.open.date.dayOfMonth.toString()).performClick()
+        rule.onNodeWithText("O que passou, passou.").performTouchInput { longClick() }
+        rule.waitForIdle()
+        shot("apagar")
+        rule.onNodeWithText("Deixar").performClick()
+        rule.onNodeWithText("O que passou, passou.").assertIsDisplayed()
+        assertTrue(note.exists())
+        rule.onNodeWithText("O que passou, passou.").performTouchInput { longClick() }
+        rule.onNodeWithText("Apagar").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("O que passou, passou.").assertDoesNotExist()
+        rule.waitUntil(5_000) { !note.exists() }
+        assertEquals(null, diary.read(YESTERDAY))
+        shot("apagado")
+    }
+
+    @Test
+    fun `locked, there is only the date`() {
+        val app = rule.activity.application as DiariApplication
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+        type("Segredo.")
+        app.lock.turn(true)
+        rule.runOnUiThread { app.lock.appLeft() }
+        SystemClock.sleep(31_000)
+        rule.runOnUiThread { app.lock.appReturned() }
+        rule.waitForIdle()
+        shot("trancado")
+        assertTrue(app.lock.isClosed)
+        assertEquals(emptyList<WritingView>(), views())
+        rule.runOnUiThread { app.lock.answered(true) }
+        rule.waitForIdle()
+        assertEquals("Segredo.", page.text.toString())
+        shot("aberto")
     }
 
     private companion object {

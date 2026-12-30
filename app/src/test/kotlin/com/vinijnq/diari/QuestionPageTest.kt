@@ -8,14 +8,18 @@ import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.vinijnq.diari.ai.FakeMind
 import com.vinijnq.diari.ai.Mind
+import com.vinijnq.diari.ai.Trouble
 import com.vinijnq.diari.page.WritingView
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 class AppWithFakeMind : DiariApplication() {
-    override fun mind(): Mind = FakeMind(
+    var mind: Mind = FakeMind(
         "leitura_do_dia" to """{"risco":false,"candidatas":[
             {"trecho":"caminho mais longo","falta":"x","pergunta":"O que tinha nesse caminho?","antigo":null},
             {"trecho":"uma história","falta":"x","pergunta":"Em que parte da história vocês riram?","antigo":null}]}""",
@@ -35,6 +39,8 @@ class AppWithFakeMind : DiariApplication() {
         "mais_fundo" to """{"risco":false,"pergunta":"E de noite, quando ela ligou, tu contou desse caminho?","antigo":null}""",
         "caderno" to """{"dias":[]}""",
     )
+
+    override fun mind() = Mind { mind.think(it) }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -42,7 +48,7 @@ class AppWithFakeMind : DiariApplication() {
 class QuestionPageTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private val app get() = rule.activity.application as DiariApplication
+    private val app get() = rule.activity.application as AppWithFakeMind
     private val written = "Saí do curso e voltei pelo caminho mais longo, sem motivo nenhum. Tava um vento bom.\n" +
         "Minha vó ligou de noite. A gente riu de uma história que eu já conhecia."
 
@@ -86,8 +92,40 @@ class QuestionPageTest {
             repeat(20) { moveBy(Offset(0f, -200 * density / 20)) }
             up()
         }
+        rule.waitForIdle()
+    }
+
+    private fun waitFor(words: String) =
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(words, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun `without the network the day is finished all the same and a tap tries again`() {
+        val works = app.mind
+        val wait = CompletableDeferred<Unit>()
+        app.mind = Mind { wait.await(); throw Trouble(Trouble.Kind.Offline) }
+        type(written)
+        finish()
+        rule.onNodeWithContentDescription("Lendo o dia").assertExists()
+        shot("ia-lendo")
+        wait.complete(Unit)
+        waitFor("tentar de novo")
+        shot("ia-sem-rede")
+        assertTrue(app.diary.open.finished)
+        app.mind = works
+        rule.onNodeWithText("tentar de novo", substring = true).performClick()
         rule.waitUntil(5_000) { app.questions.of(app.diary.open.date).marks.size == 2 }
         rule.waitForIdle()
+        assertEquals(written, page.text.toString())
+    }
+
+    @Test
+    fun `a day with danger in it shows where help is and asks nothing`() {
+        app.mind = FakeMind("leitura_do_dia" to """{"risco":true,"candidatas":[]}""")
+        type(written)
+        finish()
+        waitFor("188")
+        shot("ia-cuidado")
+        assertTrue(app.questions.of(app.diary.open.date).marks.isEmpty())
     }
 
     @Test
@@ -96,6 +134,7 @@ class QuestionPageTest {
         rule.waitForIdle()
         val natural = page.height
         finish()
+        rule.waitUntil(5_000) { app.questions.of(app.diary.open.date).marks.size == 2 }
         shot("ia-marcas")
 
         tap("caminho mais longo")

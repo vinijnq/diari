@@ -15,9 +15,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -135,9 +135,9 @@ private fun ThinkingDots(label: String, modifier: Modifier = Modifier) {
     val time by rememberInfiniteTransition(label = "dots").animateFloat(
         0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "wave",
     )
-    Canvas(modifier.size(28.dp, 12.dp).semantics { contentDescription = label }) {
+    Canvas(modifier.height(12.dp).semantics { contentDescription = label }) {
         val radius = 0.95.dp.toPx()
-        val step = (size.width - 2 * radius) / (DOTS - 1)
+        val step = (28.dp.toPx() - 2 * radius) / (DOTS - 1)
         for (i in 0 until DOTS) {
             val wave = (1 - cos(2 * PI * (time - i / (DOTS * 1.6))).toFloat()) / 2
             drawCircle(color, radius * (0.7f + 0.5f * wave), Offset(radius + i * step, center.y), alpha = 0.2f + 0.8f * wave)
@@ -163,10 +163,10 @@ private fun Care() {
     }
     Column(Modifier.padding(top = 12.dp)) {
         BasicText(
-            "Hoje eu não vou te fazer pergunta. Pelo que tu escreveu, fiquei com medo de tu estar pensando em te " +
-                "machucar ou em não viver mais. Posso ter lido errado, mas prefiro falar.\n\n" +
-                "Não fica sozinho com isso agora. Chama alguém em quem tu confia e diz com essas palavras, e deixa " +
-                "longe de ti o que tu poderia usar pra te machucar. O CVV conversa contigo de graça, a qualquer hora. " +
+            "Pelo que tu escreveu, fiquei com medo de tu estar pensando em te machucar ou em não viver mais. Posso " +
+                "ter lido errado, mas prefiro falar.\n\n" +
+                "Não fica sem ninguém agora. Chama uma pessoa em quem tu confia e conta isso pra ela, e deixa longe de " +
+                "ti o que tu poderia usar pra te machucar. No 188, o CVV conversa contigo de graça, a qualquer hora. " +
                 "Se o perigo for agora, liga pro 192.",
             style = style,
         )

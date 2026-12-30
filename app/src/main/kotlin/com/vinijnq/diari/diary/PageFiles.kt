@@ -26,6 +26,16 @@ class PageFiles(private val folder: File) {
     @Throws(IOException::class)
     fun write(page: Page) = fileOf(page.date).replaceWith(encode(page))
 
+    /** Takes the day off the disk, with whatever a save cut in half left of it. */
+    @Throws(IOException::class)
+    fun delete(date: LocalDate) {
+        val target = fileOf(date)
+        for (file in listOf(File(folder, target.name + DRAFT), target)) {
+            if (!file.delete() && file.exists()) throw IOException("Could not delete $file")
+        }
+        folder.sync()
+    }
+
     private fun fileOf(date: LocalDate) = File(folder, "$date$EXTENSION")
 
     private fun dateOf(name: String): LocalDate? {

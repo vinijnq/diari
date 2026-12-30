@@ -66,6 +66,16 @@ class Follow(
         }
     }
 
+    /** Puts a line of [state] in the upper part of the page at once. False while it has no place yet. */
+    fun show(state: WritingState, top: Float): Boolean {
+        val at = places[state]?.takeIf { it.isAttached } ?: return false
+        val page = content?.takeIf { it.isAttached } ?: return false
+        if (window == 0) return false
+        val target = page.localPositionOf(at, Offset.Zero).y + top - window * 0.3f
+        scroll.dispatchRawDelta(target - scroll.value)
+        return true
+    }
+
     /** The keyboard moves on its own clock, so the page goes with it in the same frame. */
     fun windowChanged(height: Int) {
         if (height == window) return

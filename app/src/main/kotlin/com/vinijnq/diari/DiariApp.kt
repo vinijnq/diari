@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +54,13 @@ private enum class Place { Pages, Days, Settings, Models }
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun DiariApp(diary: Diary, questions: Questions, settings: Settings) {
+fun DiariApp(
+    diary: Diary,
+    questions: Questions,
+    settings: Settings,
+    onDelete: (LocalDate) -> Boolean,
+    moreSettings: @Composable () -> Unit = {},
+) {
     var place by rememberSaveable { mutableStateOf(Place.Pages) }
     val today = diary.openDate
     val days = remember(diary.pastDays, today) { diary.pastDays + today }
@@ -63,12 +70,21 @@ fun DiariApp(diary: Diary, questions: Questions, settings: Settings) {
     val list = rememberLazyListState()
     // The day whose number travels between its page and the list.
     var traveling by remember { mutableStateOf(today) }
+    val search = rememberTextFieldState()
+    // The day opened from the search, and where in it the words are.
+    var found by remember { mutableStateOf<Pair<LocalDate, IntRange>?>(null) }
     // Where the way back from the settings leads.
     var beforeSettings by rememberSaveable { mutableStateOf(Place.Days) }
     val openSettings = {
         writing.rest()
         beforeSettings = place
         place = Place.Settings
+    }
+
+    fun openDay(date: LocalDate) {
+        traveling = date
+        scope.launch { pager.scrollToPage(days.indexOf(date)) }
+        place = Place.Pages
     }
 
     KeepUpWithTheDay(diary, questions, writing) { place == Place.Pages && pager.settledPage == days.lastIndex }
@@ -111,6 +127,7 @@ fun DiariApp(diary: Diary, questions: Questions, settings: Settings) {
                             onOpenDays = {
                                 traveling = date
                                 writing.rest()
+                                found = null
                                 place = Place.Days
                             },
                             numberModifier = travel.number(date, date == traveling),
@@ -118,10 +135,15 @@ fun DiariApp(diary: Diary, questions: Questions, settings: Settings) {
                         )
                     }
                     if (date == today) {
-                        OpenDayPage(diary, questions, writing, rememberScrollState(), openSettings, header)
+                        OpenDayPage(
+                            diary, questions, writing, rememberScrollState(), openSettings, header,
+                            found?.takeIf { it.first == date }?.second,
+                        )
                     } else {
                         val page = remember(date) { diary.read(date) }
-                        if (page != null) PastDayPage(page, questions, rememberScrollState(), header)
+                        if (page != null) {
+                            PastDayPage(page, questions, rememberScrollState(), header, found?.takeIf { it.first == date }?.second)
+                        }
                     }
                 }
 
@@ -132,15 +154,26 @@ fun DiariApp(diary: Diary, questions: Questions, settings: Settings) {
                     list = list,
                     travel = travel,
                     traveling = traveling,
-                    onDay = { date ->
-                        traveling = date
-                        scope.launch { pager.scrollToPage(days.indexOf(date)) }
-                        place = Place.Pages
+                    onDay = ::openDay,
+                    search = search,
+                    onPassage = { date, words ->
+                        found = date to words
+                        openDay(date)
+                    },
+                    onDelete = { date ->
+                        // The page behind the list stays the same one, or is today's if it was this one.
+                        val behind = days.getOrNull(pager.currentPage)?.takeIf { it != date } ?: today
+                        onDelete(date).also { gone ->
+                            if (gone && date != today) {
+                                if (traveling == date) traveling = today
+                                scope.launch { pager.scrollToPage((diary.pastDays + today).indexOf(behind)) }
+                            }
+                        }
                     },
                     onSettings = openSettings,
                 )
 
-                Place.Settings -> SettingsScreen(settings, onModels = { place = Place.Models })
+                Place.Settings -> SettingsScreen(settings, onModels = { place = Place.Models }, more = moreSettings)
 
                 Place.Models -> ModelsScreen(settings, onChosen = { place = Place.Settings })
             }

@@ -122,6 +122,14 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
             invalidate()
         }
 
+    /** How visible the selection is. A passage that was looked for is selected on a resting page and fades. */
+    var selectionAlpha: Float = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     /** Where the caret was last drawn. */
     internal val shownCaret: Float get() = caret.shownX
 
@@ -296,6 +304,8 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         val layout = layout ?: return
         if (from < 0 || from == to) return
         val inset = 2 * density
+        val full = selectionPaint.alpha
+        selectionPaint.alpha = (full * selectionAlpha).toInt()
         for (line in layout.getLineForOffset(from)..layout.getLineForOffset(to)) {
             val left = if (from > layout.getLineStart(line)) layout.getPrimaryHorizontal(from) else layout.getLineLeft(line)
             val right = if (to < layout.getLineEnd(line)) layout.getPrimaryHorizontal(to) else layout.getLineRight(line)
@@ -307,7 +317,12 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
                 4 * density, 4 * density, selectionPaint,
             )
         }
+        selectionPaint.alpha = full
     }
+
+    internal fun topOfLineAt(offset: Int): Float =
+        layout?.run { (totalPaddingTop + getLineTop(getLineForOffset(offset.coerceIn(0, text.length)))).toFloat() }
+            ?.let { it + marks.shiftOf(it) } ?: 0f
 
     private fun reportCaret() {
         val layout = layout ?: return
