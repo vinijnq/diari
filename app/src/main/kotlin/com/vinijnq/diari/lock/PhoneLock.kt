@@ -5,9 +5,8 @@ import android.app.KeyguardManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricPrompt
-import android.os.Build
 import android.os.CancellationSignal
-import android.view.WindowManager
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.core.content.getSystemService
@@ -74,12 +73,13 @@ class PhoneLock(private val activity: ComponentActivity, private val lock: Lock)
         if (lock.isAsking) answer(false)
     }
 
-    /** While the lock is on, the list of recent apps shows nothing of the page. */
+    /**
+     * While the lock is on, the list of recent apps shows nothing of the page.
+     *
+     * This also blocks screenshots of the app. The gentler setRecentsScreenshotEnabled is not enough: on Android 14
+     * the page was still there.
+     */
     fun hideFromRecents(hide: Boolean) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            activity.setRecentsScreenshotEnabled(!hide)
-        } else {
-            activity.window.setFlags(if (hide) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        activity.window.setFlags(if (hide) FLAG_SECURE else 0, FLAG_SECURE)
     }
 }
