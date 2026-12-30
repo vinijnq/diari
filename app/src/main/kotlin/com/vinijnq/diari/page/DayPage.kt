@@ -24,6 +24,7 @@ fun OpenDayPage(
     writing: WritingState,
     scroll: ScrollState,
     header: @Composable () -> Unit,
+    passage: IntRange? = null,
 ) {
     // Read without watching it, or every key would compose the page again.
     val first = remember(diary.openDate) { Snapshot.withoutReadObservation { diary.open } }
@@ -58,6 +59,7 @@ fun OpenDayPage(
                 caretAlpha = { 1f - 4f * pulled() },
                 isAfterPause = diary::isAfterPause,
             )
+            ShowPassage(writing, passage)
         }
     }
     LaunchedEffect(Unit) { writing.openPauseAfter(diary) }
@@ -70,7 +72,7 @@ fun WritingState.openPauseAfter(diary: Diary) {
 
 /** A day that is over. It can be read and nothing else. */
 @Composable
-fun PastDayPage(page: Page, scroll: ScrollState, header: @Composable () -> Unit) {
+fun PastDayPage(page: Page, scroll: ScrollState, header: @Composable () -> Unit, passage: IntRange? = null) {
     val still = remember { WritingState() }
     PageFrame(
         end = PageEnd.Closed,
@@ -86,6 +88,7 @@ fun PastDayPage(page: Page, scroll: ScrollState, header: @Composable () -> Unit)
             onWrite = { _, _ -> },
             onRestingTap = {},
         )
+        ShowPassage(still, passage)
     }
 }
 

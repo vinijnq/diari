@@ -30,13 +30,23 @@ class PageFiles(private val folder: File) {
     fun write(page: Page) {
         if (!folder.isDirectory && !folder.mkdirs() && !folder.isDirectory) throw IOException("No folder $folder")
         val target = fileOf(page.date)
-        val draft = File(folder, target.name + ".novo")
+        val draft = File(folder, target.name + DRAFT)
         FileOutputStream(draft).use {
             it.write(encode(page).toByteArray())
             it.flush()
             it.fd.sync()
         }
         if (!draft.renameTo(target)) throw IOException("Could not replace $target")
+        syncFolder()
+    }
+
+    /** Takes the day off the disk, with whatever a save cut in half left of it. */
+    @Throws(IOException::class)
+    fun delete(date: LocalDate) {
+        val target = fileOf(date)
+        for (file in listOf(File(folder, target.name + DRAFT), target)) {
+            if (!file.delete() && file.exists()) throw IOException("Could not delete $file")
+        }
         syncFolder()
     }
 
@@ -65,6 +75,7 @@ class PageFiles(private val folder: File) {
 
     companion object {
         private const val EXTENSION = ".txt"
+        private const val DRAFT = ".novo"
         private const val FIRST_LINE = "diari 1"
 
         fun encode(page: Page): String = buildString {

@@ -124,6 +124,35 @@ class DiaryTest {
         assertNull(diary.read(first.plusDays(1)))
     }
 
+    @Test
+    fun `an erased day leaves nothing behind`() {
+        val diary = open()
+        diary.write(first, "Primeiro dia.", emptyList())
+        clock.now = clock.now.plus(Duration.ofDays(1))
+        diary.refresh()
+        diary.write(first.plusDays(1), "Segundo dia.", emptyList())
+        File(folder, "$first.txt.novo").writeText("Primeiro")
+        assertTrue(diary.delete(first))
+        assertEquals(emptyList<LocalDate>(), diary.pastDays)
+        assertNull(diary.read(first))
+        diary.flush()
+        assertEquals(listOf("${first.plusDays(1)}.txt"), folder.list()?.toList())
+        assertEquals("Segundo dia.", open().open.text)
+    }
+
+    @Test
+    fun `the open day can be erased right after a key and written on again`() {
+        val diary = open()
+        for (end in 1..20) diary.write(first, "Uma coisa qualquer que sai.".take(end), emptyList())
+        assertTrue(diary.delete(first))
+        assertEquals("", diary.open.text)
+        diary.flush()
+        assertEquals(emptyList<String>(), folder.list()?.toList())
+        diary.write(first, "De novo.", emptyList())
+        diary.flush()
+        assertEquals("De novo.", open().open.text)
+    }
+
     class TestClock(var now: Instant) : Clock() {
         override fun getZone(): ZoneId = ZoneOffset.UTC
         override fun withZone(zone: ZoneId?): Clock = this
