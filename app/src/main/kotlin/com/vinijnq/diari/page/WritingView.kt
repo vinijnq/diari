@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.graphics.text.LineBreaker
 import android.text.Editable
 import android.text.InputType
 import android.text.Layout
@@ -90,7 +91,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI or
             EditorInfo.IME_ACTION_NONE
         // Only the line being typed may change: smarter breaking would move words of the lines above.
-        breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+        breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
         hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
         highlightColor = Color.TRANSPARENT
         textCursorDrawable = GradientDrawable().apply {
