@@ -133,10 +133,10 @@ fun OpenDayPage(
 @Composable
 private fun rememberSpots(questions: Questions, date: LocalDate, shown: Boolean, text: () -> String): State<List<Spot>> {
     // While he writes the marks fade out where they were.
-    val last = remember(date) { mutableStateOf(emptyList<Spot>()) }
+    val last = remember(date) { arrayOf(emptyList<Spot>()) }
     return remember(date, shown) {
         val page = Snapshot.withoutReadObservation(text)
-        if (shown) derivedStateOf { questions.of(date).placesIn(page).map(::Spot).also { last.value = it } } else last
+        if (shown) derivedStateOf { questions.of(date).placesIn(page).map(::Spot).also { last[0] = it } } else mutableStateOf(last[0])
     }
 }
 
