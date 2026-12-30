@@ -36,12 +36,15 @@ import com.vinijnq.diari.page.OpenDayPage
 import com.vinijnq.diari.page.PastDayPage
 import com.vinijnq.diari.page.WritingState
 import com.vinijnq.diari.page.openPauseAfter
+import com.vinijnq.diari.settings.ModelsScreen
+import com.vinijnq.diari.settings.Settings
+import com.vinijnq.diari.settings.SettingsScreen
 import com.vinijnq.diari.ui.DiariTheme
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Place { Pages, Days, Example }
+private enum class Place { Pages, Days, Example, Settings, Models }
 
 /**
  * The app's root. It opens on today's page, ready to write.
@@ -50,7 +53,7 @@ private enum class Place { Pages, Days, Example }
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun DiariApp(diary: Diary) {
+fun DiariApp(diary: Diary, settings: Settings) {
     var place by rememberSaveable { mutableStateOf(Place.Pages) }
     val today = diary.openDate
     val days = remember(diary.pastDays, today) { diary.pastDays + today }
@@ -60,6 +63,13 @@ fun DiariApp(diary: Diary) {
     val list = rememberLazyListState()
     // The day whose number travels between its page and the list.
     var traveling by remember { mutableStateOf(today) }
+    // Where the way back from the settings leads.
+    var beforeSettings by rememberSaveable { mutableStateOf(Place.Days) }
+    val openSettings = {
+        writing.rest()
+        beforeSettings = place
+        place = Place.Settings
+    }
 
     KeepUpWithTheDay(diary, writing) { place == Place.Pages && pager.settledPage == days.lastIndex }
 
@@ -74,7 +84,12 @@ fun DiariApp(diary: Diary) {
         scope.launch { pager.animateScrollToPage(days.lastIndex) }
     }
     BackHandler(place != Place.Pages) {
-        place = if (place == Place.Example) Place.Days else Place.Pages
+        place = when (place) {
+            Place.Example -> Place.Days
+            Place.Models -> Place.Settings
+            Place.Settings -> beforeSettings
+            else -> Place.Pages
+        }
     }
 
     SharedTransitionLayout(Modifier.fillMaxSize().background(DiariTheme.colors.background)) {
@@ -125,9 +140,14 @@ fun DiariApp(diary: Diary) {
                     },
                     // Hidden until answering a question there is smooth.
                     onExample = null,
+                    onSettings = openSettings,
                 )
 
                 Place.Example -> ExampleScreen()
+
+                Place.Settings -> SettingsScreen(settings, onModels = { place = Place.Models })
+
+                Place.Models -> ModelsScreen(settings, onChosen = { place = Place.Settings })
             }
         }
     }

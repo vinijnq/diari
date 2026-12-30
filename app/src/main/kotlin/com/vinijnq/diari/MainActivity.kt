@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
         setContent {
             DiariTheme {
-                DiariApp(diary)
+                DiariApp(diary, (application as DiariApplication).settings)
             }
         }
     }
