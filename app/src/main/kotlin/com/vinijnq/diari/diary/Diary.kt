@@ -1,5 +1,6 @@
 package com.vinijnq.diari.diary
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -42,6 +43,11 @@ class Diary(
 
     var open: Page by mutableStateOf(Page(DiaryClock.dayOf(clock.instant(), zone())))
         private set
+
+    // The page around the text only depends on these, so a key does not wake it up.
+    val openDate: LocalDate by derivedStateOf { open.date }
+    val isFinished: Boolean by derivedStateOf { open.finished }
+    val isBlank: Boolean by derivedStateOf { open.text.isBlank() }
 
     /** True while the newest text could not be saved. The writer keeps trying. */
     var saveFailed: Boolean by mutableStateOf(false)

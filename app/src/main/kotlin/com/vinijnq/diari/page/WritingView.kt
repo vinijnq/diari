@@ -15,6 +15,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.LineHeightSpan
+import android.text.style.UpdateLayout
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.Gravity
@@ -28,21 +29,25 @@ import com.vinijnq.diari.R
 import com.vinijnq.diari.ui.Cut
 import com.vinijnq.diari.ui.Rhythm
 
-/** Where the caret stands, in pixels of the view. */
-data class CaretSpot(val x: Float, val top: Float, val bottom: Float)
+/** The line the caret is on, in pixels of the view. */
+data class CaretLine(val top: Float, val bottom: Float)
 
 /**
  * The text of a page.
  *
  * The platform's own editor is used on purpose: it is what keyboards are tested against, it only lays out the
- * paragraph being typed, and it allows a different space above each paragraph. Its caret is invisible, since
- * the page draws one that glides, and so is its selection, drawn here to fit the line and not the gap above it.
+ * paragraph being typed, and it allows a different space above each paragraph.
+ *
+ * Its own caret and selection are invisible. The caret is drawn here in the same pass as the letters, so while
+ * typing the two always land in the same frame, and the selection is drawn to fit the line and not the gap above.
  */
 @SuppressLint("ViewConstructor", "AppCompatCustomView")
 class WritingView(context: Context) : EditText(context, null, 0, 0) {
 
     var onWrite: (text: String, pauses: List<Int>) -> Unit = { _, _ -> }
-    var onCaret: (CaretSpot) -> Unit = {}
+
+    /** Called before drawing, and only when the caret is on another line. */
+    var onCaretLine: (CaretLine) -> Unit = {}
     var onRestingTap: (offset: Int) -> Unit = {}
 
     /** Asked at each change, before [onWrite]: is this the first key after a long pause? */
@@ -52,9 +57,10 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
     private var ready = false
     private var filling = false
     private var keyboardWanted = false
-    private var lastSpot: CaretSpot? = null
+    private var caretLine: CaretLine? = null
     private var look: List<Any>? = null
-    private val rhythm = LineRhythm()
+    private val rhythm = Rhythms()
+    private val caret = Caret(this)
     private val selectionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
 
@@ -70,6 +76,17 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
     )
 
     private val caretWatch = ViewTreeObserver.OnPreDrawListener { reportCaret(); true }
+
+    /** How visible the caret may be. It goes out while the page is pulled. */
+    var caretAlpha: Float = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** Where the caret was last drawn. */
+    internal val shownCaret: Float get() = caret.shownX
 
     /** False while the page rests: nothing can change it and a tap is only reported. */
     var writable: Boolean = true
@@ -113,6 +130,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, cut.size.toFloat())
         fontVariationSettings = cut.variation
         setTextColor(ink)
+        caret.color = ink
         selectionPaint.color = selection
         fun handle(id: Int) = checkNotNull(context.getDrawable(id)).mutate().apply { setTint(ink) }
         setTextSelectHandle(handle(R.drawable.handle))
@@ -123,19 +141,20 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         rhythm.pause = px(Rhythm.PAUSE)
         rhythm.ascent = -paint.fontMetrics.ascent
         rhythm.descent = paint.fontMetrics.descent
-        refreshRhythm()
+        // A new line is drawn before the page has made room for it. This room is already there.
+        setPadding(paddingLeft, 0, paddingRight, Math.round(px(Rhythm.room)))
+        text?.let { rhythm.set(it, 0, it.length) }
     }
 
     /** Puts a page in without telling anyone it changed. */
     fun fill(text: String, pauses: List<Int>) {
         filling = true
         val page = SpannableStringBuilder(text)
-        page.setSpan(rhythm, 0, page.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         for (at in pauses) if (at in 1..page.length) page.markPause(at)
+        rhythm.set(page, 0, page.length)
         setText(page, BufferType.EDITABLE)
         setSelection(length())
         filling = false
-        reportCaret()
     }
 
     /** Back after a long pause with an empty paragraph waiting: its space opens now, not under the first key. */
@@ -143,7 +162,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         val page = text
         if (page.isEmpty() || page.last() != '\n' || page.hasPause(page.length)) return
         page.markPause(page.length)
-        refreshRhythm()
+        rhythm.set(page, page.length, page.length)
         onWrite(page.toString(), page.pauses())
     }
 
@@ -211,14 +230,21 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
     /** The page itself keeps the caret in view. */
     override fun requestRectangleOnScreen(rectangle: android.graphics.Rect?, immediate: Boolean): Boolean = false
 
-    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
-        super.onSelectionChanged(selStart, selEnd)
-        if (ready && !filling) reportCaret()
-    }
+    /**
+     * The platform scrolls the text inside its box when a new line does not fit yet, and back once it does.
+     * The box always grows to fit, so that would only be a jump.
+     */
+    override fun scrollTo(x: Int, y: Int) = super.scrollTo(0, 0)
 
     override fun onDraw(canvas: Canvas) {
         drawSelection(canvas)
         super.onDraw(canvas)
+        val layout = layout ?: return
+        if (writable && isFocused && selectionStart == selectionEnd && selectionEnd in 0..layout.text.length) {
+            val line = layout.getLineForOffset(selectionEnd)
+            val base = totalPaddingTop + baselineOf(layout, line)
+            caret.draw(canvas, caretX(layout), topOf(base), bottomOf(base), caretAlpha)
+        }
     }
 
     private fun drawSelection(canvas: Canvas) {
@@ -242,18 +268,22 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
 
     private fun reportCaret() {
         val layout = layout ?: return
-        val offset = selectionEnd
-        if (offset < 0 || offset > layout.text.length) return
-        val line = layout.getLineForOffset(offset)
-        val base = totalPaddingTop + baselineOf(layout, line)
-        // Spaces typed past the edge hang outside the line. The caret waits at the edge.
-        val x = totalPaddingLeft + layout.getPrimaryHorizontal(offset).coerceIn(0f, layout.width.toFloat())
-        val spot = CaretSpot(x, base - rhythm.ascent * 0.88f, base + rhythm.descent * 0.72f)
-        if (spot != lastSpot) {
-            lastSpot = spot
-            onCaret(spot)
+        if (selectionEnd !in 0..layout.text.length) return
+        val base = totalPaddingTop + baselineOf(layout, layout.getLineForOffset(selectionEnd))
+        val line = CaretLine(topOf(base), bottomOf(base))
+        if (line != caretLine) {
+            caretLine = line
+            onCaretLine(line)
         }
     }
+
+    /** Spaces typed past the edge hang outside the line. The caret waits at the edge. */
+    private fun caretX(layout: Layout) =
+        totalPaddingLeft + layout.getPrimaryHorizontal(selectionEnd).coerceIn(0f, layout.width.toFloat())
+
+    private fun topOf(base: Float) = base - rhythm.ascent * 0.88f
+
+    private fun bottomOf(base: Float) = base + rhythm.descent * 0.72f
 
     /**
      * The platform gives the empty last line its plain height, without asking the rhythm. Left alone, the
@@ -263,22 +293,25 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         val start = layout.getLineStart(line)
         val empty = line == layout.lineCount - 1 && start == layout.text.length
         if (!empty) return layout.getLineBaseline(line).toFloat()
-        return layout.getLineTop(line) + rhythm.above(layout.text, start) + rhythm.line - rhythm.lineDescent
-    }
-
-    private fun refreshRhythm() {
-        val page = text ?: return
-        page.removeSpan(rhythm)
-        page.setSpan(rhythm, 0, page.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        return (layout.getLineTop(line) + rhythm.ascentOf(layout.text, start)).toFloat()
     }
 
     private inner class Changes : TextWatcher {
         private var pauseAt = -1
+        private var from = 0
+        private var to = 0
+        private var paragraphsChange = false
 
-        override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+        override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
+            paragraphsChange = s.hasBreak(start, start + count)
+        }
 
         override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+            caret.typed()
             pauseAt = -1
+            from = start
+            to = start + count
+            paragraphsChange = paragraphsChange || s.hasBreak(from, to)
             if (filling || count <= before || start + count != s.length || !isAfterPause()) return
             val broke = s.subSequence(start, start + count).indexOf('\n')
             if (broke >= 0) pauseAt = start + broke + 1
@@ -289,8 +322,8 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
             if (pauseAt in 1..s.length) {
                 s.markPause(pauseAt)
                 pauseAt = -1
-                refreshRhythm()
             }
+            if (paragraphsChange) rhythm.set(s, from, to)
             onWrite(s.toString(), s.pauses())
         }
     }
@@ -311,8 +344,10 @@ private fun Spanned.pauses(): List<Int> =
         .distinct()
         .sorted()
 
+private fun CharSequence.hasBreak(from: Int, to: Int): Boolean = (from until to).any { this[it] == '\n' }
+
 /** Same height for every line, whatever is in it, and the space that belongs above each paragraph. */
-private class LineRhythm : LineHeightSpan {
+private class Rhythms {
     var line = 0f
     var paragraph = 0f
     var pause = 0f
@@ -322,18 +357,48 @@ private class LineRhythm : LineHeightSpan {
     /** What is left over goes half above and half below the letters. */
     val lineDescent: Float get() = Math.round(descent + (line - ascent - descent) / 2).toFloat()
 
-    fun above(text: CharSequence, start: Int): Float = when {
+    fun ascentOf(text: CharSequence, start: Int): Int = Math.round(line - lineDescent + above(text, start))
+
+    private fun above(text: CharSequence, start: Int): Float = when {
         start == 0 || text[start - 1] != '\n' -> 0f
         text is Spanned && text.hasPause(start) -> paragraph + pause
         else -> paragraph
     }
 
-    override fun chooseHeight(
-        text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt,
-    ) {
-        fm.descent = lineDescent.toInt()
-        fm.ascent = -Math.round(line - lineDescent + above(text, start))
-        fm.top = fm.ascent
-        fm.bottom = fm.descent
+    /**
+     * Gives each paragraph from [from] to [to] a span of its own. The platform lays out everything under a
+     * span like this again at every key, so one over the whole page would make long pages slow to type on.
+     */
+    fun set(text: Spannable, from: Int, to: Int) {
+        var first = text.startOfParagraph(from)
+        var last = text.endOfParagraph(to)
+        // A span that also reaches into a neighbour is replaced there too.
+        for (old in text.getSpans(first, last, ParagraphRhythm::class.java)) {
+            first = minOf(first, text.startOfParagraph(text.getSpanStart(old)))
+            last = maxOf(last, text.endOfParagraph(text.getSpanEnd(old)))
+            text.removeSpan(old)
+        }
+        var start = first
+        do {
+            val end = text.endOfParagraph(start)
+            text.setSpan(ParagraphRhythm(), start, end, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            val more = end > start && (end < last || end == text.length && text.last() == '\n')
+            start = end
+        } while (more)
+    }
+
+    private fun CharSequence.startOfParagraph(at: Int) = lastIndexOf('\n', at - 1) + 1
+
+    private fun CharSequence.endOfParagraph(at: Int) = indexOf('\n', at).let { if (it < 0) length else it + 1 }
+
+    inner class ParagraphRhythm : LineHeightSpan, UpdateLayout {
+        override fun chooseHeight(
+            text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt,
+        ) {
+            fm.descent = lineDescent.toInt()
+            fm.ascent = -ascentOf(text, start)
+            fm.top = fm.ascent
+            fm.bottom = fm.descent
+        }
     }
 }

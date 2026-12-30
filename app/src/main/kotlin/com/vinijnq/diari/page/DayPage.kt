@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.vinijnq.diari.diary.Diary
@@ -24,8 +25,8 @@ fun OpenDayPage(
     scroll: ScrollState,
     header: @Composable () -> Unit,
 ) {
-    val page = diary.open
-    val first = remember(page.date) { page }
+    // Read without watching it, or every key would compose the page again.
+    val first = remember(diary.openDate) { Snapshot.withoutReadObservation { diary.open } }
 
     fun startWriting(offset: Int?) {
         diary.finish(false)
@@ -34,8 +35,8 @@ fun OpenDayPage(
 
     PageFrame(
         end = when {
-            page.finished -> PageEnd.Closed
-            page.text.isBlank() -> PageEnd.Empty
+            diary.isFinished -> PageEnd.Closed
+            diary.isBlank -> PageEnd.Empty
             else -> PageEnd.Open
         },
         onFinish = {

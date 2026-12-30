@@ -79,15 +79,18 @@ class PageTest {
         if (letGo) up()
     }
 
+    private fun screen(): Bitmap = rule.runOnUiThread<Bitmap> {
+        val decor = rule.activity.window.decorView
+        Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888).also { decor.draw(Canvas(it)) }
+    }
+
+    /** The part of the screen above the last lines, to tell whether anything there moved. */
+    private fun above() = screen().run { IntArray(width * height / 2).also { getPixels(it, 0, width, 0, 0, width, height / 2) } }
+
     private fun shot(name: String) {
         val folder = System.getenv("DIARI_SHOTS") ?: return
         rule.waitForIdle()
-        rule.runOnUiThread {
-            val decor = rule.activity.window.decorView
-            val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
-            decor.draw(Canvas(bitmap))
-            File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
+        File(folder, "$name.png").outputStream().use { screen().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test
@@ -97,6 +100,33 @@ class PageTest {
         rule.waitForIdle()
         shot("escrevendo")
         assertEquals("Hoje eu comecei, sem saber direito o que escrever.\nDepois a gente saiu pra andar e viu a lagoa inteira par", saved?.text)
+    }
+
+    @Test
+    fun `at the bottom the page moves once for a new line and is still while the line fills up`() {
+        type(List(40) { "Uma linha qualquer pra encher a página até embaixo." }.joinToString("\n") + "\n")
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        fun place() = IntArray(2).also(page::getLocationInWindow)[1]
+        fun frames(count: Int) = List(count) { rule.mainClock.advanceTimeByFrame(); place() }
+
+        val before = place()
+        repeat(12) { type("a"); assertEquals(before, frames(1).single()) }
+
+        // Two breaks in a row, the second while the page still moves for the first.
+        type("\n")
+        val first = frames(4)
+        type("b\n")
+        val way = listOf(before) + first + frames(70)
+        val steps = way.zipWithNext { from, to -> from - to }
+        assertTrue("never back: $steps", steps.all { it >= 0 })
+        assertTrue("moved: $steps", steps.sum() > 0)
+        assertTrue("still in the end: $steps", steps.takeLast(8).all { it == 0 })
+        val still = above()
+        type("c")
+        frames(3)
+        assertTrue("something moved with a letter", still.contentEquals(above()))
+        rule.mainClock.autoAdvance = true
     }
 
     @Test

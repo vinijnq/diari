@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -56,6 +55,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vinijnq.diari.ui.DiariTheme
 import com.vinijnq.diari.ui.Rhythm
 import com.vinijnq.diari.ui.rememberCuts
@@ -120,10 +120,6 @@ fun PageFrame(
         }
     }
 
-    LaunchedEffect(follow) {
-        snapshotFlow { follow.window to scroll.maxValue }.collect { follow.windowChanged() }
-    }
-
     Box(
         modifier
             .fillMaxSize()
@@ -138,7 +134,7 @@ fun PageFrame(
             Modifier
                 .fillMaxSize()
                 .imePadding()
-                .onSizeChanged { follow.window = it.height }
+                .onSizeChanged { follow.windowChanged(it.height) }
                 .pointerInput(pull) { with(pull) { watchTouches() } }
                 .nestedScroll(pull),
             contentAlignment = Alignment.TopCenter,
@@ -175,7 +171,7 @@ fun PageFrame(
     }
 }
 
-/** Room for the line under the text. Also how close to the end a finger has to start to pull it. */
+/** From the last line of the text to the end of the page. Also how close to the end a finger has to start to pull it. */
 private val TAIL = 132.dp
 
 /**
@@ -204,13 +200,14 @@ private fun EndLine(end: PageEnd, drawn: () -> Float, modifier: Modifier) {
 
     Box(
         modifier
-            .heightIn(min = TAIL)
+            .heightIn(min = TAIL - with(LocalDensity.current) { Rhythm.room.sp.toDp() })
             .onSizeChanged { width = it.width }
             .drawBehind {
                 val left = Rhythm.margin.toPx()
                 val whole = width - 2 * left
                 val short = 28.dp.toPx()
-                val y = 34.dp.toPx()
+                // The text leaves room under its last line, and this belongs right under the words.
+                val y = 34.dp.toPx() - Rhythm.room.sp.toPx()
                 val thick = 1.5.dp.toPx()
                 val pulled = drawn()
                 // The day was closed just now and the line is still where the finger left it.

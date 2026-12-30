@@ -52,10 +52,10 @@ private enum class Place { Pages, Days, Example }
 @Composable
 fun DiariApp(diary: Diary) {
     var place by rememberSaveable { mutableStateOf(Place.Pages) }
-    val today = diary.open.date
+    val today = diary.openDate
     val days = remember(diary.pastDays, today) { diary.pastDays + today }
     val pager = rememberPagerState(initialPage = days.lastIndex) { days.size }
-    val writing = remember { WritingState().apply { if (!diary.open.finished) write() } }
+    val writing = remember { WritingState().apply { if (!diary.isFinished) write() } }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     // The day whose number travels between its page and the list.

@@ -45,6 +45,9 @@ object Rhythm {
     /** Space between paragraphs, and the extra that a long pause adds, in sp. */
     const val PARAGRAPH = 14f
     const val PAUSE = 12f
+
+    /** Kept free under the text, in sp, so a new line is seen before the page has grown for it. */
+    val room get() = line.value + PARAGRAPH + PAUSE
 }
 
 @Composable
