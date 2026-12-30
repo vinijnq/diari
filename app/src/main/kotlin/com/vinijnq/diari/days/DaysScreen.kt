@@ -52,6 +52,7 @@ fun DaysScreen(
     traveling: LocalDate,
     onDay: (LocalDate) -> Unit,
     onExample: (() -> Unit)?,
+    onSettings: () -> Unit,
 ) {
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
@@ -65,6 +66,13 @@ fun DaysScreen(
         contentPadding = PaddingValues(top = top + 28.dp, bottom = bottom + 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        item(key = "ajustes") {
+            BasicText(
+                "Ajustes",
+                Modifier.column().tappable("Abrir", onSettings).padding(vertical = 12.dp),
+                style = rememberStyle(cuts.month).copy(color = colors.soft),
+            )
+        }
         months.forEach { (month, monthDays) ->
             item(key = month.toString()) {
                 BasicText(
