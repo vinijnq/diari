@@ -19,7 +19,13 @@ runs:
           !~/.gradle/caches/**/*.lock
         key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/**', '.github/actions/build-app/action.yml') }}
 
-    # The runner already has JDK 21 and the Android SDK, so there is nothing to install.
+    - name: Set up the TinyASR Android toolchain
+      shell: bash
+      run: |
+        sdkmanager 'ndk;28.2.13676358' 'cmake;3.22.1'
+        rustup show
+
+    # The runner already has JDK 21 and the Android SDK.
     # The JVM lives for one build and never gets warm: the quick compiler alone (level 1) beats the default by far, and
     # Kotlin inside Gradle saves starting a second JVM. lintRelease already does everything that lintVital does.
     - shell: bash

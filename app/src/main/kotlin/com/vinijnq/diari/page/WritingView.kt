@@ -247,6 +247,17 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         onWrite(words(), page.pauses().filter { it - 1 !in breaks })
     }
 
+    /** Appends what the model returned, through the same watcher and save path as typing. */
+    internal fun appendDictation(transcript: String): Boolean {
+        if (transcript.isBlank()) return false
+        breakAt(emptySet())
+        val page = text
+        val separator = if (page.isEmpty() || page.last() == '\n') "" else "\n"
+        page.append(separator + transcript)
+        setSelection(page.length)
+        return true
+    }
+
     fun rest() {
         if (!writable) return
         writable = false

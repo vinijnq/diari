@@ -1,15 +1,17 @@
 package com.vinijnq.diari.page
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.semantics.heading
@@ -23,6 +25,7 @@ import com.vinijnq.diari.ui.rememberCuts
 import com.vinijnq.diari.ui.rememberStyle
 import com.vinijnq.diari.ui.tappable
 import com.vinijnq.diari.ui.weekday
+import com.vinijnq.diari.voice.DictateButton
 import java.time.LocalDate
 
 /** The day, big, with the weekday and the month sitting on the same line. */
@@ -34,12 +37,18 @@ fun DayHeader(
     modifier: Modifier = Modifier,
     numberModifier: Modifier = Modifier,
     weekdayModifier: Modifier = Modifier,
+    onDictate: (() -> Unit)? = null,
 ) {
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
-    Box(modifier.pageTop()) {
+    Row(
+        modifier.fillMaxWidth().pageTop(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
             Modifier
+                .weight(1f, fill = false)
                 .tappable("Ver os dias", onOpenDays)
                 .semantics(mergeDescendants = true) { heading() }
                 // The 1 and the 2 start a little inside their own box. This lines them up with the text.
@@ -66,6 +75,7 @@ fun DayHeader(
                 )
             }
         }
+        if (onDictate != null) DictateButton(onDictate)
     }
 }
 

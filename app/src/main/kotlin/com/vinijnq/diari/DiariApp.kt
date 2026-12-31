@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -41,6 +42,9 @@ import com.vinijnq.diari.settings.ModelsScreen
 import com.vinijnq.diari.settings.Settings
 import com.vinijnq.diari.settings.SettingsScreen
 import com.vinijnq.diari.ui.DiariTheme
+import com.vinijnq.diari.voice.AndroidDictation
+import com.vinijnq.diari.voice.DictationDialog
+import com.vinijnq.diari.voice.DictationEngine
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -54,17 +58,20 @@ private enum class Place { Pages, Days, Settings, Models }
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun DiariApp(
+internal fun DiariApp(
     diary: Diary,
     questions: Questions,
     settings: Settings,
     onDelete: (LocalDate) -> Boolean,
     moreSettings: @Composable () -> Unit = {},
+    dictationEngine: DictationEngine? = null,
 ) {
     var place by rememberSaveable { mutableStateOf(Place.Pages) }
     val today = diary.openDate
     val days = remember(diary.pastDays, today) { diary.pastDays + today }
     val pager = rememberPagerState(initialPage = days.lastIndex) { days.size }
+    var dictating by remember { mutableStateOf<LocalDate?>(null) }
+    val canDictate = place == Place.Pages && pager.settledPage == days.lastIndex && !diary.isFinished
     val writing = remember { WritingState().apply { if (!diary.isFinished) write() } }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
@@ -89,6 +96,9 @@ fun DiariApp(
 
     KeepUpWithTheDay(diary, questions, writing) { place == Place.Pages && pager.settledPage == days.lastIndex }
 
+    LaunchedEffect(canDictate, today) {
+        if (!canDictate || dictating != today) dictating = null
+    }
     LaunchedEffect(today) {
         if (pager.currentPage != days.lastIndex) pager.animateScrollToPage(days.lastIndex)
     }
@@ -132,6 +142,9 @@ fun DiariApp(
                             },
                             numberModifier = travel.number(date, date == traveling),
                             weekdayModifier = travel.weekday(date, date == traveling),
+                            onDictate = if (date == today && canDictate) {
+                                { writing.rest(); dictating = date }
+                            } else null,
                         )
                     }
                     if (date == today) {
@@ -178,6 +191,17 @@ fun DiariApp(
                 Place.Models -> ModelsScreen(settings, onChosen = { place = Place.Settings })
             }
         }
+    }
+    if (dictating == today && canDictate) {
+        val context = LocalContext.current.applicationContext
+        val voice = dictationEngine ?: remember(context) { AndroidDictation(context) }
+        DictationDialog(
+            engine = voice,
+            onDismiss = { dictating = null },
+            onInsert = { text ->
+                diary.openDate == today && !diary.isFinished && writing.appendDictation(text)
+            },
+        )
     }
 }
 
