@@ -81,6 +81,8 @@ class SettingsScreenTest {
     @Test
     fun `pasting a key keeps it and never shows it`() {
         shot("ajustes-vazio")
+        rule.onNodeWithText("Do teu jeito").assertDoesNotExist()
+        rule.onNodeWithText("dias anteriores inteiros", substring = true).assertIsDisplayed()
         rule.onNodeWithContentDescription("Cola a chave aqui").performTextInput(FakeNetwork.KEY)
         rule.onNodeWithContentDescription("Cola a chave aqui").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         shot("ajustes-chave")
@@ -108,7 +110,7 @@ class SettingsScreenTest {
         rule.onNodeWithText("Escolher").performClick()
         waitFor { settings.models != null }
         shot("modelos")
-        rule.onNodeWithText("Mais baratos").performClick()
+        rule.onNodeWithText("Preço").performClick()
         shot("modelos-baratos")
         rule.onNode(hasSetTextAction()).performTextInput("garca mini")
         shot("modelos-procura")
