@@ -13,7 +13,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -22,8 +24,12 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -52,7 +58,8 @@ fun Murmur(
     unanswered: Int,
     onShowMarks: () -> Unit,
     onSettings: () -> Unit,
-) {
+    onCloseMarks: () -> Unit,
+) = Column {
     val reading = questions.of(date)
     val trouble = questions.trouble?.takeIf { it.first == Questions.Busy.WithTheDay }?.second
     val says = when {
@@ -81,6 +88,26 @@ fun Murmur(
             Says.Care -> Care()
         }
     }
+    if (reading.readFrom != null && !reading.care && questions.busy != Questions.Busy.WithTheDay) {
+        StartOver(onAsk = onCloseMarks, onStartOver = questions::startOver)
+    }
+}
+
+/** Asks first, because the answers are his and do not come back. */
+@Composable
+private fun StartOver(onAsk: () -> Unit, onStartOver: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Rhythm.margin)) {
+        if (!asking) {
+            Quiet("Refazer as perguntas", Modifier.tappable("Refazer as perguntas") { onAsk(); asking = true })
+        } else {
+            Quiet("Apaga as perguntas e as tuas respostas desse dia?")
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Quiet("Apagar e refazer", Modifier.tappable("Apagar e refazer", onStartOver), DiariTheme.colors.text)
+                Quiet("Deixar", Modifier.tappable("Deixar como está") { asking = false })
+            }
+        }
+    }
 }
 
 /** At the end of an open question: the way to the next one, or why there is none. */
@@ -104,11 +131,11 @@ fun Deeper(questions: Questions, spot: Spot, onSettings: () -> Unit) {
 private fun Modifier.touchHeight() = heightIn(min = 48.dp).wrapContentHeight()
 
 @Composable
-private fun Quiet(text: String, modifier: Modifier = Modifier) {
+private fun Quiet(text: String, modifier: Modifier = Modifier, color: Color = DiariTheme.colors.soft) {
     BasicText(
         text,
         modifier.touchHeight(),
-        style = rememberStyle(rememberCuts().month, 22.sp).copy(color = DiariTheme.colors.soft),
+        style = rememberStyle(rememberCuts().month, 22.sp).copy(color = color),
     )
 }
 
