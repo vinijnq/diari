@@ -1,13 +1,10 @@
 package com.vinijnq.diari.page
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,15 +13,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,44 +57,18 @@ fun QuestionThread(
             spot.questions.forEachIndexed { i, question ->
                 key(i) {
                     val writing = writings[i]
-                    Row(
+                    BasicText(
+                        question,
                         Modifier
                             .graphicsLayer {
                                 alpha = ((motion.open.value - 0.35f) / 0.65f).coerceIn(0f, 1f)
                                 translationY = -10.dp.toPx() * (1f - motion.open.value)
                             }
                             .then(if (open) Modifier.tappable("Guardar a pergunta", onToggle) else Modifier)
-                            .semantics(mergeDescendants = true) {}
                             .fillMaxWidth()
                             .padding(horizontal = Rhythm.margin),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        if (question.isNotEmpty()) {
-                            Canvas(Modifier.padding(top = 2.dp).size(22.dp).clearAndSetSemantics {}) {
-                                val u = size.width / 22f
-                                val pen = Stroke(width = 1.25f * u, cap = StrokeCap.Round)
-                                drawCircle(colors.ai, radius = 9.6f * u, style = pen)
-                                drawPath(
-                                    Path().apply {
-                                        moveTo(8.0f * u, 8.2f * u)
-                                        cubicTo(8.0f * u, 4.8f * u, 14.5f * u, 4.8f * u, 14.5f * u, 8.3f * u)
-                                        cubicTo(14.5f * u, 10.7f * u, 11.1f * u, 10.5f * u, 11.1f * u, 13.2f * u)
-                                    },
-                                    colors.ai, style = pen,
-                                )
-                                drawCircle(colors.ai, 0.85f * u, Offset(11.1f * u, 16.3f * u))
-                            }
-                        }
-                        BasicText(
-                            question,
-                            Modifier.weight(1f),
-                            style = rememberStyle(cuts.question, Rhythm.questionLine).copy(
-                                color = colors.text,
-                                fontStyle = FontStyle.Italic,
-                            ),
-                        )
-                    }
+                        style = rememberStyle(cuts.question, Rhythm.questionLine).copy(color = colors.ai),
+                    )
                     Writing(
                         state = writing,
                         initialText = remember { answer(i) },

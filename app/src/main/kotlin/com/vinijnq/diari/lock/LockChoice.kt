@@ -3,7 +3,6 @@ package com.vinijnq.diari.lock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -19,6 +18,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.vinijnq.diari.settings.Explained
 import com.vinijnq.diari.settings.Label
+import com.vinijnq.diari.settings.Paper
 import com.vinijnq.diari.ui.Toggle
 import com.vinijnq.diari.ui.tappable
 
@@ -26,9 +26,8 @@ import com.vinijnq.diari.ui.tappable
 @Composable
 fun LockChoice(lock: Lock, ask: (title: String, onYes: () -> Unit) -> Unit) {
     var impossible by remember { mutableStateOf(false) }
-    Column(
+    Paper(
         Modifier
-            .fillMaxWidth()
             .semantics(mergeDescendants = true) { toggleableState = ToggleableState(lock.isOn) }
             .tappable(if (lock.isOn) "Desligar" else "Ligar") {
                 val turnOn = !lock.isOn
@@ -36,14 +35,21 @@ fun LockChoice(lock: Lock, ask: (title: String, onYes: () -> Unit) -> Unit) {
                 if (!impossible) ask(if (turnOn) "Ligar a digital" else "Desligar a digital") { lock.turn(turnOn) }
             },
     ) {
-        Row(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("Bloqueio do diário", Modifier.weight(1f))
+        Row(
+            Modifier.heightIn(min = 64.dp).padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Label("Bloqueio do diário")
+                Explained("Digital ou senha do celular")
+            }
             Toggle(lock.isOn)
         }
-        Explained(
-            if (impossible) "Configura uma senha no celular primeiro."
-            else "Digital ou senha. Bloqueia após 30 s fora do app e impede capturas.",
-            Modifier.padding(top = 2.dp),
-        )
     }
+    Explained(
+        if (impossible) "Teu celular tá sem senha. Põe uma nos ajustes dele e volta aqui."
+        else "Pede de novo depois de 30 segundos fora do app e não deixa tirar print.",
+        Modifier.padding(horizontal = 12.dp),
+    )
 }

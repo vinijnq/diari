@@ -10,13 +10,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,17 +37,21 @@ import com.vinijnq.diari.days.DaysScreen
 import com.vinijnq.diari.diary.Diary
 import com.vinijnq.diari.page.DayHeader
 import com.vinijnq.diari.page.OpenDayPage
+import com.vinijnq.diari.page.PageBar
 import com.vinijnq.diari.page.PastDayPage
-import com.vinijnq.diari.page.PageActions
 import com.vinijnq.diari.page.WritingState
+import com.vinijnq.diari.page.finishDay
 import com.vinijnq.diari.page.openPauseAfter
 import com.vinijnq.diari.settings.ModelsScreen
 import com.vinijnq.diari.settings.Settings
 import com.vinijnq.diari.settings.SettingsScreen
 import com.vinijnq.diari.ui.DiariTheme
+import com.vinijnq.diari.ui.glass.SheetStage
+import com.vinijnq.diari.ui.glass.diariGlassSource
+import com.vinijnq.diari.ui.glass.rememberDiariGlassBackdrop
 import com.vinijnq.diari.voice.AndroidDictation
-import com.vinijnq.diari.voice.DictationDialog
 import com.vinijnq.diari.voice.DictationEngine
+import com.vinijnq.diari.voice.DictationSheet
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,8 +85,8 @@ internal fun DiariApp(
     // The day whose number travels between its page and the list.
     var traveling by remember { mutableStateOf(today) }
     val search = rememberTextFieldState()
-    var focusSearch by rememberSaveable { mutableStateOf(false) }
-    var openCalendar by rememberSaveable { mutableStateOf(false) }
+    // The days as a list or as a calendar, the way he left them.
+    var calendar by rememberSaveable { mutableStateOf(false) }
     // The day opened from the search, and where in it the words are.
     var found by remember { mutableStateOf<Pair<LocalDate, IntRange>?>(null) }
     // Where the way back from the settings leads.
@@ -90,6 +95,14 @@ internal fun DiariApp(
         writing.rest()
         beforeSettings = place
         place = Place.Settings
+    }
+
+    fun openDays() {
+        traveling = days[pager.currentPage]
+        writing.rest()
+        found = null
+        search.clearText()
+        place = Place.Days
     }
 
     fun openDay(date: LocalDate) {
@@ -121,113 +134,112 @@ internal fun DiariApp(
         }
     }
 
-    SharedTransitionLayout(Modifier.fillMaxSize().background(DiariTheme.colors.background)) {
-        AnimatedContent(
-            targetState = place,
-            transitionSpec = {
-                fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                    fadeOut(spring(stiffness = Spring.StiffnessMedium))
-            },
-            label = "place",
-        ) { shown ->
-            val travel = rememberTravel(this@SharedTransitionLayout, this@AnimatedContent)
-            when (shown) {
-                Place.Pages -> HorizontalPager(pager, key = { days[it].toEpochDay() }) { index ->
-                    val date = days[index]
-                    fun openDays(find: Boolean, calendar: Boolean = false) {
-                        traveling = date
-                        writing.rest()
-                        found = null
-                        focusSearch = find
-                        openCalendar = calendar
-                        if (!find) search.clearText()
-                        place = Place.Days
-                    }
-                    val actions = PageActions(
-                        date = date,
-                        onDays = { openDays(false) },
-                        onCalendar = { openDays(false, calendar = true) },
-                        onSearch = { openDays(true) },
-                        onSettings = openSettings,
-                        onToday = if (date == today) null else ({ found = null; openDay(today) }),
-                        onDictate = if (date == today && canDictate) {
-                            { writing.rest(); dictating = date }
-                        } else null,
-                        glassEnabled = place == Place.Pages && pager.settledPage == index,
-                    )
-                    val header = @androidx.compose.runtime.Composable {
-                        DayHeader(
-                            date = date,
-                            today = today,
-                            onOpenDays = actions.onDays,
-                            numberModifier = travel.number(date, date == traveling),
-                            weekdayModifier = travel.weekday(date, date == traveling),
-                            inChrome = true,
-                        )
-                    }
-                    if (date == today) {
-                        OpenDayPage(
-                            diary, questions, writing, rememberScrollState(), openSettings, header,
-                            found?.takeIf { it.first == date }?.second, actions = actions,
-                        )
-                    } else {
-                        val page = remember(date) { diary.read(date) }
-                        if (page != null) {
-                            PastDayPage(page, questions, rememberScrollState(), header, found?.takeIf { it.first == date }?.second, actions = actions)
-                        }
-                    }
-                }
-
-                Place.Days -> DaysScreen(
-                    days = days,
-                    today = today,
-                    read = diary::read,
-                    list = list,
-                    travel = travel,
-                    traveling = traveling,
-                    onDay = ::openDay,
-                    search = search,
-                    onPassage = { date, words ->
-                        found = date to words
-                        openDay(date)
-                    },
-                    onDelete = { date ->
-                        // The page behind the list stays the same one, or is today's if it was this one.
-                        val behind = days.getOrNull(pager.currentPage)?.takeIf { it != date } ?: today
-                        onDelete(date).also { gone ->
-                            if (gone && date != today) {
-                                if (traveling == date) traveling = today
-                                scope.launch { pager.scrollToPage((diary.pastDays + today).indexOf(behind)) }
+    SheetStage {
+        SharedTransitionLayout(Modifier.fillMaxSize().background(DiariTheme.colors.background)) {
+            AnimatedContent(
+                targetState = place,
+                transitionSpec = {
+                    fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
+                        fadeOut(spring(stiffness = Spring.StiffnessMedium))
+                },
+                label = "place",
+            ) { shown ->
+                val travel = rememberTravel(this@SharedTransitionLayout, this@AnimatedContent)
+                when (shown) {
+                    Place.Pages -> Box(Modifier.fillMaxSize()) {
+                        val backdrop = rememberDiariGlassBackdrop()
+                        HorizontalPager(
+                            pager,
+                            Modifier.diariGlassSource(backdrop).background(DiariTheme.colors.background),
+                            key = { days[it].toEpochDay() },
+                        ) { index ->
+                            val date = days[index]
+                            val passage = found?.takeIf { it.first == date }?.second
+                            val header = @Composable {
+                                DayHeader(
+                                    date = date,
+                                    today = today,
+                                    onOpenDays = ::openDays,
+                                    numberModifier = travel.number(date, date == traveling),
+                                    weekdayModifier = travel.weekday(date, date == traveling),
+                                )
+                            }
+                            if (date == today) {
+                                OpenDayPage(
+                                    diary, questions, writing, rememberScrollState(), openSettings, header,
+                                    onFinish = { finishDay(diary, questions, writing) }, passage = passage,
+                                )
+                            } else {
+                                val page = remember(date) { diary.read(date) }
+                                if (page != null) PastDayPage(page, questions, rememberScrollState(), header, passage)
                             }
                         }
-                    },
-                    onSettings = openSettings,
-                    onBack = { place = Place.Pages },
-                    focusSearch = focusSearch,
-                    initialCalendar = openCalendar,
-                )
+                        val onToday = pager.targetPage == days.lastIndex
+                        PageBar(
+                            backdrop,
+                            onDays = ::openDays,
+                            onDictate = if (onToday && !diary.isFinished) ({ writing.rest(); dictating = today }) else null,
+                            onFinish = if (onToday && !diary.isFinished && !diary.isBlank) {
+                                { finishDay(diary, questions, writing) }
+                            } else null,
+                            onToday = if (onToday) null else ({
+                                found = null
+                                scope.launch { pager.animateScrollToPage(days.lastIndex) }
+                            }),
+                        )
+                    }
 
-                Place.Settings -> SettingsScreen(
-                    settings, onModels = { place = Place.Models }, more = moreSettings,
-                    onBack = { place = beforeSettings },
-                )
+                    Place.Days -> DaysScreen(
+                        days = days,
+                        today = today,
+                        read = diary::read,
+                        list = list,
+                        travel = travel,
+                        traveling = traveling,
+                        onDay = ::openDay,
+                        search = search,
+                        onPassage = { date, words ->
+                            found = date to words
+                            openDay(date)
+                        },
+                        onDelete = { date ->
+                            // The page behind the list stays the same one, or is today's if it was this one.
+                            val behind = days.getOrNull(pager.currentPage)?.takeIf { it != date } ?: today
+                            onDelete(date).also { gone ->
+                                if (gone && date != today) {
+                                    if (traveling == date) traveling = today
+                                    scope.launch { pager.scrollToPage((diary.pastDays + today).indexOf(behind)) }
+                                }
+                            }
+                        },
+                        onSettings = openSettings,
+                        onBack = { place = Place.Pages },
+                        calendar = calendar,
+                        onCalendar = { calendar = it },
+                    )
 
-                Place.Models -> ModelsScreen(
-                    settings, onChosen = { place = Place.Settings }, onBack = { place = Place.Settings },
-                )
+                    Place.Settings -> SettingsScreen(
+                        settings, onModels = { place = Place.Models }, more = moreSettings,
+                        onBack = { place = beforeSettings },
+                    )
+
+                    Place.Models -> ModelsScreen(
+                        settings, onChosen = { place = Place.Settings }, onBack = { place = Place.Settings },
+                    )
+                }
             }
         }
-    }
-    if (dictating == today && canDictate) {
-        val context = LocalContext.current.applicationContext
-        val voice = dictationEngine ?: remember(context) { AndroidDictation(context) }
-        DictationDialog(
-            engine = voice,
-            onDismiss = { dictating = null },
-            onInsert = { text ->
-                diary.openDate == today && !diary.isFinished && writing.appendDictation(text)
-            },
-        )
+        if (dictating == today && canDictate) {
+            val context = LocalContext.current.applicationContext
+            val voice = dictationEngine ?: remember(context) { AndroidDictation(context) }
+            DictationSheet(
+                engine = voice,
+                onDismiss = { dictating = null },
+                onInsert = { text ->
+                    diary.openDate == today && !diary.isFinished && writing.appendDictation(text)
+                },
+            )
+        }
     }
 }
 

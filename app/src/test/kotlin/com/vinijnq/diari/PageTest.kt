@@ -3,6 +3,7 @@ package com.vinijnq.diari
 import android.app.KeyguardManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -16,11 +17,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -32,6 +28,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.vinijnq.diari.diary.Page
 import com.vinijnq.diari.diary.PageFiles
 import com.vinijnq.diari.page.WritingView
@@ -43,7 +41,6 @@ import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -106,18 +103,13 @@ class PageTest {
     /** The part of the screen above the last lines, to tell whether anything there moved. */
     private fun above() = screen().run { IntArray(width * height / 2).also { getPixels(it, 0, width, 0, 0, width, height / 2) } }
 
-    private fun shot(name: String) {
-        val folder = System.getenv("DIARI_SHOTS") ?: return
-        rule.waitForIdle()
-        File(folder, "$name.png").outputStream().use { screen().compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
 
     @Test
     fun `opens ready to write and saves a sentence that is not finished`() {
         assertTrue(page.writable)
         type("Hoje eu comecei, sem saber direito o que escrever.\nDepois a gente saiu pra andar e viu a lagoa inteira par")
         rule.waitForIdle()
-        shot("escrevendo")
+        rule.shot("escrevendo")
         assertEquals("Hoje eu comecei, sem saber direito o que escrever.\nDepois a gente saiu pra andar e viu a lagoa inteira par", saved?.text)
     }
 
@@ -149,17 +141,13 @@ class PageTest {
     }
 
     @Test
-    fun `glass controls finish a page and navigate without losing its words`() {
+    fun `the bar only has what makes sense on the day`() {
         rule.onNodeWithContentDescription("Terminar o dia").assertDoesNotExist()
-        rule.onNodeWithText("diari").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Voltar para hoje").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Ditar no celular").assertIsDisplayed()
+        rule.shot("pagina-vazia")
         type("A gente fomos lá, tipo, tipo assim.")
         rule.waitForIdle()
-        val date = diary.openDate
-        rule.onNodeWithText("${date.dayOfMonth} de ${date.monthName.take(3)}.").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Abrir calendário").assert(SemanticsMatcher.expectValue(
-            SemanticsProperties.StateDescription, "${date.dayOfMonth} de ${date.monthName} de ${date.year}",
-        ))
-        rule.onNodeWithContentDescription("Ajustes").assertIsDisplayed()
         rule.onNodeWithContentDescription("Terminar o dia").assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertTrue(diary.open.finished)
@@ -167,11 +155,8 @@ class PageTest {
         assertEquals("A gente fomos lá, tipo, tipo assim.", saved?.text)
         rule.onNodeWithContentDescription("Ditar no celular").assertDoesNotExist()
         rule.onNodeWithContentDescription("Terminar o dia").assertDoesNotExist()
-        shot("glass-encerrado")
 
-        rule.onNodeWithContentDescription("Abrir calendário").performClick()
-        rule.onNodeWithText("Calendário").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Ver lista de dias").performClick()
+        rule.onNodeWithContentDescription("Ver os dias").performClick()
         rule.onNodeWithText("O que passou, passou.").performClick()
         rule.waitForIdle()
         assertTrue(views().any { it.text.toString() == "O que passou, passou." && !it.writable })
@@ -179,23 +164,53 @@ class PageTest {
         rule.waitForIdle()
         assertTrue(diary.open.finished)
         assertEquals("A gente fomos lá, tipo, tipo assim.", page.text.toString())
+        rule.onNodeWithContentDescription("Voltar para hoje").assertDoesNotExist()
     }
 
     @Test
-    fun `glass search opens local passages and keeps the editor intact`() {
-        type("Eu escrevi hoje.")
+    fun `the days turn between list and calendar and stay the way they were left`() {
+        type("Hoje.")
+        rule.onNodeWithContentDescription("Ver os dias").performClick()
+        rule.onNodeWithText("Diário").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Ver o calendário").performClick()
+        rule.onNodeWithText("Diário").assertDoesNotExist()
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Procurar no diário").performClick()
-        rule.onNodeWithContentDescription("Procurar").performTextInput("passou")
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("O que passou, passou.").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("O que passou, passou.").performClick()
+        rule.shot("calendario-tela")
+        rule.onNodeWithContentDescription("Voltar").performClick()
+        rule.onNodeWithContentDescription("Ver os dias").performClick()
+        rule.onNodeWithContentDescription("Ver a lista").performClick()
+        rule.onNodeWithText("Diário").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Ajustes").performClick()
+        rule.onNodeWithText("Bloqueio do diário").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Voltar").performClick()
+        rule.onNodeWithText("Diário").assertIsDisplayed()
+    }
+
+    @Test
+    fun `letters under the glass are light and not letters`() {
+        fun around(node: String) = rule.onNodeWithContentDescription(node).fetchSemanticsNode().boundsInRoot
+        /** The darkest thing on a pane, away from its icon and its rim. */
+        fun darkest(): Float {
+            val picture = rule.picture()
+            val pane = around("Ver os dias")
+            val y = (pane.top + pane.height * 0.16f).toInt()
+            return (-6..6).minOf { Color.luminance(picture.getPixel((pane.center.x + it * 4).toInt(), y)) }
+        }
+        type(List(60) { "Uma linha qualquer pra encher a página até embaixo do vidro." }.joinToString("\n"))
         rule.waitForIdle()
-        assertEquals("Eu escrevi hoje.", saved?.text)
+        rule.onRoot().performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, 45f)) }
+            up()
+        }
+        rule.waitForIdle()
+        rule.shot("vidro-sobre-texto")
+        assertTrue("dark letters on the glass: ${darkest()}", darkest() > 0.6f)
     }
 
     @Test
     @Config(qualifiers = "w320dp-h600dp-xxhdpi")
-    fun `glass navigation remains usable at large type and a short viewport`() {
+    fun `the bar still fits with big letters on a short screen`() {
         val app = rule.activity.application as DiariApplication
         // Compose large-text layout and the space left above an IME; Robolectric does not run a real keyboard.
         rule.runOnUiThread {
@@ -214,7 +229,7 @@ class PageTest {
         type("Ainda escrevo do meu jeito.")
         rule.waitForIdle()
         val hit = 48 * rule.activity.resources.displayMetrics.density - 1f
-        for (label in listOf("Ditar no celular", "Abrir calendário", "Procurar no diário", "Terminar o dia", "Ajustes")) {
+        for (label in listOf("Ver os dias", "Ditar no celular", "Terminar o dia")) {
             val node = rule.onNodeWithContentDescription(label).assertIsDisplayed()
             val bounds = node.fetchSemanticsNode().boundsInRoot
             assertTrue("$label deve ter pelo menos 48 dp de largura", bounds.width >= hit)
@@ -222,12 +237,7 @@ class PageTest {
         }
         assertEquals("Ainda escrevo do meu jeito.", saved?.text)
         val date = diary.openDate
-        rule.onNodeWithText("${date.dayOfMonth} de ${date.monthName.take(3)}.").assertDoesNotExist()
-        val calendar = rule.onNodeWithContentDescription("Abrir calendário")
-        calendar.assert(SemanticsMatcher.expectValue(
-            SemanticsProperties.StateDescription, "${date.dayOfMonth} de ${date.monthName} de ${date.year}",
-        ))
-        shot("glass-large-type")
+        rule.shot("glass-large-type")
 
         // Following the caret can move a long title above the viewport.
         // Scrolling back down to the beginning must always reveal the date.
@@ -243,7 +253,7 @@ class PageTest {
         val top = heading.fetchSemanticsNode().boundsInRoot.top
         assertTrue("Data alcançável no início do papel", top >= 0f && top < 90 * rule.activity.resources.displayMetrics.density)
         assertEquals("Ainda escrevo do meu jeito.", saved?.text)
-        shot("glass-large-type-top")
+        rule.shot("glass-large-type-top")
     }
 
     @Test
@@ -262,10 +272,10 @@ class PageTest {
         assertFalse(diary.open.finished)
 
         pullUp(200, letGo = false)
-        shot("puxando")
+        rule.shot("puxando")
         rule.onRoot().performTouchInput { up() }
         rule.waitForIdle()
-        shot("terminado")
+        rule.shot("terminado")
         assertTrue(diary.open.finished)
         assertFalse(page.writable)
 
@@ -291,7 +301,7 @@ class PageTest {
             up()
         }
         rule.waitForIdle()
-        shot("ontem")
+        rule.shot("ontem")
         val old = views().first { it.text.toString() == "O que passou, passou." }
         rule.onRoot().performTouchInput { click(center) }
         rule.waitForIdle()
@@ -304,10 +314,10 @@ class PageTest {
         type("Hoje.")
         rule.onNodeWithText(diary.open.date.dayOfMonth.toString()).performClick()
         rule.waitForIdle()
-        shot("lista")
+        rule.shot("lista")
         rule.onNodeWithText("O que passou, passou.").performClick()
         rule.waitForIdle()
-        shot("volta")
+        rule.shot("volta")
         assertTrue(views().any { it.text.toString() == "O que passou, passou." })
     }
 
@@ -316,7 +326,7 @@ class PageTest {
         rule.onNodeWithText(diary.open.date.dayOfMonth.toString()).performClick()
         rule.onNodeWithContentDescription("Procurar").performTextInput("passou")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("O que passou, passou.").fetchSemanticsNodes().isNotEmpty() }
-        shot("busca")
+        rule.shot("busca")
         rule.onNodeWithText("O que passou, passou.").performClick()
         rule.mainClock.autoAdvance = false
         repeat(40) { rule.mainClock.advanceTimeByFrame() }
@@ -334,7 +344,8 @@ class PageTest {
         rule.onNodeWithText(diary.open.date.dayOfMonth.toString()).performClick()
         rule.onNodeWithText("O que passou, passou.").performTouchInput { longClick() }
         rule.waitForIdle()
-        shot("apagar")
+        rule.onNodeWithText("Apagar ${YESTERDAY.dayOfMonth} de ${YESTERDAY.monthName}?").assertIsDisplayed()
+        rule.shot("apagar")
         rule.onNodeWithText("Deixar").performClick()
         rule.onNodeWithText("O que passou, passou.").assertIsDisplayed()
         assertTrue(note.exists())
@@ -344,7 +355,7 @@ class PageTest {
         rule.onNodeWithText("O que passou, passou.").assertDoesNotExist()
         rule.waitUntil(5_000) { !note.exists() }
         assertEquals(null, diary.read(YESTERDAY))
-        shot("apagado")
+        rule.shot("apagado")
     }
 
     @Test
@@ -357,13 +368,13 @@ class PageTest {
         SystemClock.sleep(31_000)
         rule.runOnUiThread { app.lock.appReturned() }
         rule.waitForIdle()
-        shot("trancado")
+        rule.shot("trancado")
         assertTrue(app.lock.isClosed)
         assertEquals(emptyList<WritingView>(), views())
         rule.runOnUiThread { app.lock.answered(true) }
         rule.waitForIdle()
         assertEquals("Segredo.", page.text.toString())
-        shot("aberto")
+        rule.shot("aberto")
     }
 
     private companion object {

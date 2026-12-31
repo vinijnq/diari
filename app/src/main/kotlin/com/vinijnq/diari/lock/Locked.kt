@@ -5,12 +5,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,13 +19,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.sp
 import com.vinijnq.diari.page.DayHeader
 import com.vinijnq.diari.ui.DiariTheme
 import com.vinijnq.diari.ui.Rhythm
-import com.vinijnq.diari.ui.rememberCuts
-import com.vinijnq.diari.ui.rememberStyle
-import com.vinijnq.diari.ui.tappable
+import com.vinijnq.diari.ui.glass.DiariGlassGlyph
+import com.vinijnq.diari.ui.glass.GlassBar
+import com.vinijnq.diari.ui.glass.GlassButton
 import java.time.LocalDate
 
 /**
@@ -60,13 +57,12 @@ private fun ClosedPage(today: LocalDate, onAsk: () -> Unit) {
         Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { ask() } },
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = Rhythm.column).fillMaxWidth()) {
-            DayHeader(today, today, onOpenDays = onAsk)
-            BasicText(
-                "Toca pra abrir",
-                Modifier.tappable("Abrir o diário", onAsk).padding(horizontal = Rhythm.margin),
-                style = rememberStyle(rememberCuts().month, 21.sp).copy(color = DiariTheme.colors.soft),
-            )
+        Box(Modifier.widthIn(max = Rhythm.column).fillMaxWidth()) { DayHeader(today, today, onOpenDays = onAsk) }
+        // Solid on purpose: nothing of the diary is anywhere near a closed page.
+        GlassBar {
+            Spacer(Modifier.weight(1f))
+            GlassButton(null, DiariGlassGlyph.Lock, "Abrir o diário", onAsk, word = "Abrir")
+            Spacer(Modifier.weight(1f))
         }
     }
 }

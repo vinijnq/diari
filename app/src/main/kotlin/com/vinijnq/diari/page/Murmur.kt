@@ -13,14 +13,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,11 +35,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinijnq.diari.ai.Questions
 import com.vinijnq.diari.ai.Trouble
+import com.vinijnq.diari.ui.BigButton
+import com.vinijnq.diari.ui.Chip
+import com.vinijnq.diari.ui.Choices
 import com.vinijnq.diari.ui.DiariTheme
 import com.vinijnq.diari.ui.Rhythm
+import com.vinijnq.diari.ui.Tone
+import com.vinijnq.diari.ui.glass.GlassSheet
+import com.vinijnq.diari.ui.glass.SheetWords
 import com.vinijnq.diari.ui.rememberCuts
 import com.vinijnq.diari.ui.rememberStyle
-import com.vinijnq.diari.ui.tappable
 import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.cos
@@ -79,9 +80,9 @@ fun Murmur(
             Says.Nothing -> Unit
             Says.Thinking -> ThinkingDots("Lendo o dia", Modifier.padding(vertical = 18.dp))
             Says.Trouble -> TroubleLine(trouble ?: return@AnimatedContent, questions::read, onSettings)
-            Says.Above -> Quiet(
-                if (unanswered == 1) "1 pergunta ↑" else "$unanswered perguntas ↑",
-                Modifier.tappable("Ver as marcas", onShowMarks),
+            Says.Above -> Chip(
+                if (unanswered == 1) "1 pergunta lá em cima" else "$unanswered perguntas lá em cima",
+                tone = Tone.Ai, onTap = onShowMarks,
             )
             Says.Care -> Care()
         }
@@ -95,15 +96,12 @@ fun Murmur(
 @Composable
 private fun StartOver(onAsk: () -> Unit, onStartOver: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Rhythm.margin)) {
-        if (!asking) {
-            Quiet("Refazer as perguntas", Modifier.tappable("Refazer as perguntas") { onAsk(); asking = true })
-        } else {
-            Quiet("Apaga as perguntas e as tuas respostas desse dia?")
-            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                Quiet("Apagar e refazer", Modifier.tappable("Apagar e refazer", onStartOver), DiariTheme.colors.text)
-                Quiet("Deixar", Modifier.tappable("Deixar como está") { asking = false })
-            }
+    Chip("Refazer as perguntas", Modifier.padding(horizontal = Rhythm.margin)) { onAsk(); asking = true }
+    if (asking) GlassSheet("Refazer as perguntas", onDismiss = { asking = false }) {
+        SheetWords("Refazer as perguntas?", "As perguntas e as tuas respostas desse dia são apagadas. O texto fica como está.")
+        Choices { part ->
+            BigButton("Deixar", part(1f), Tone.Quiet) { asking = false }
+            BigButton("Apagar e refazer", part(1.6f), Tone.Danger) { asking = false; onStartOver() }
         }
     }
 }
@@ -117,45 +115,32 @@ fun Deeper(questions: Questions, spot: Spot, onSettings: () -> Unit) {
         questions.busy == here -> ThinkingDots("Pensando na próxima pergunta")
         trouble != null -> TroubleLine(trouble, { questions.goDeeper(spot.id) }, onSettings)
         spot.done -> Unit
-        spot.answered.last() && questions.busy == null -> BasicText(
-            "Mais fundo",
-            Modifier.tappable("Mais uma pergunta") { questions.goDeeper(spot.id) }.touchHeight(),
-            style = rememberStyle(rememberCuts().question).copy(color = DiariTheme.colors.ai),
-        )
+        spot.answered.last() && questions.busy == null -> Chip("Mais fundo", tone = Tone.Ai) { questions.goDeeper(spot.id) }
     }
 }
 
-/** Tall enough for a finger, with the words in the middle. */
-private fun Modifier.touchHeight() = heightIn(min = 48.dp).wrapContentHeight()
-
-@Composable
-private fun Quiet(text: String, modifier: Modifier = Modifier, color: Color = DiariTheme.colors.soft) {
-    BasicText(
-        text,
-        modifier.touchHeight(),
-        style = rememberStyle(rememberCuts().month, 22.sp).copy(color = color),
-    )
-}
-
+/** What went wrong, in few words, and the one thing to do about it. */
 @Composable
 private fun TroubleLine(trouble: Trouble.Kind, onAgain: () -> Unit, onSettings: () -> Unit) {
-    val (text, inSettings) = when (trouble) {
-        Trouble.Kind.NotSetUp -> "Configurar IA" to true
-        Trouble.Kind.Offline -> "Sem conexão · tentar de novo" to false
-        Trouble.Kind.BadKey -> "Chave inválida · trocar" to true
-        Trouble.Kind.NoCredit -> "Sem crédito · tentar de novo" to false
-        Trouble.Kind.Refused -> "Modelo recusou · trocar" to true
-        Trouble.Kind.Busy -> "Modelo indisponível · tentar de novo" to false
-        Trouble.Kind.NoPrivateHome -> "Sem provedor privado · trocar" to true
-        Trouble.Kind.Confused -> "Resposta inválida · trocar modelo" to true
+    val (why, act, inSettings) = when (trouble) {
+        Trouble.Kind.NotSetUp -> Triple(null, "Configurar IA", true)
+        Trouble.Kind.Offline -> Triple("Sem conexão.", "Tentar de novo", false)
+        Trouble.Kind.BadKey -> Triple("O OpenRouter não aceitou a chave.", "Trocar a chave", true)
+        Trouble.Kind.NoCredit -> Triple("Acabou o crédito no OpenRouter.", "Tentar de novo", false)
+        Trouble.Kind.Refused -> Triple("O modelo se recusou a ler.", "Trocar o modelo", true)
+        Trouble.Kind.Busy -> Triple("O modelo não tá respondendo.", "Tentar de novo", false)
+        Trouble.Kind.NoPrivateHome -> Triple("Ninguém roda esse modelo sem guardar o que tu escreve.", "Trocar o modelo", true)
+        Trouble.Kind.Confused -> Triple("Esse modelo não deu conta.", "Trocar o modelo", true)
     }
-    Quiet(text, Modifier.tappable(if (inSettings) "Abrir a config" else "Tentar de novo", if (inSettings) onSettings else onAgain))
+    Column {
+        if (why != null) BasicText(why, style = rememberStyle(rememberCuts().month, 22.sp).copy(color = DiariTheme.colors.soft))
+        Chip(act, onTap = if (inSettings) onSettings else onAgain)
+    }
 }
 
 /** The same dots as the marks, coming and going while there is something to wait for. */
 @Composable
-private fun ThinkingDots(label: String, modifier: Modifier = Modifier) {
-    val color = DiariTheme.colors.ai
+internal fun ThinkingDots(label: String, modifier: Modifier = Modifier, color: Color = DiariTheme.colors.ai) {
     val time by rememberInfiniteTransition(label = "dots").animateFloat(
         0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "wave",
     )
@@ -179,7 +164,6 @@ private const val DOTS = 7
 private fun Care() {
     val context = LocalContext.current
     val style = rememberStyle(rememberCuts().body, 28.sp).copy(color = DiariTheme.colors.text)
-    val link = rememberStyle(rememberCuts().weekday, 24.sp).copy(color = DiariTheme.colors.text)
     fun open(action: String, address: String) = try {
         context.startActivity(Intent(action, Uri.parse(address)))
     } catch (_: ActivityNotFoundException) {
@@ -188,21 +172,19 @@ private fun Care() {
     Column(Modifier.padding(top = 12.dp)) {
         BasicText(
             "Pelo que tu escreveu, fiquei com medo de tu estar pensando em te machucar ou em não viver mais. Posso " +
-                "ter lido errado, mas prefiro falar.\n\n" +
-                "Não fica sem ninguém agora. Chama uma pessoa em quem tu confia e conta isso pra ela, e deixa longe de " +
+                "ter lido errado, mas prefiro falar.",
+            style = style,
+        )
+        // Before the rest of the words, so it is on the screen without looking for it.
+        BigButton("Ligar pro CVV, 188", Modifier.padding(top = 18.dp).fillMaxWidth()) { open(Intent.ACTION_DIAL, "tel:188") }
+        BigButton("Conversar por chat, cvv.org.br/chat", Modifier.padding(top = 10.dp, bottom = 18.dp).fillMaxWidth(), Tone.Quiet) {
+            open(Intent.ACTION_VIEW, "https://cvv.org.br/chat")
+        }
+        BasicText(
+            "Não fica sem ninguém agora. Chama uma pessoa em quem tu confia e conta isso pra ela, e deixa longe de " +
                 "ti o que tu poderia usar pra te machucar. No 188, o CVV conversa contigo de graça, a qualquer hora. " +
                 "Se o perigo for agora, liga pro 192.",
             style = style,
-        )
-        BasicText(
-            "Ligar pro CVV, 188",
-            Modifier.padding(top = 8.dp).tappable("Ligar") { open(Intent.ACTION_DIAL, "tel:188") }.touchHeight(),
-            style = link,
-        )
-        BasicText(
-            "Conversar por chat, cvv.org.br/chat",
-            Modifier.tappable("Abrir o chat") { open(Intent.ACTION_VIEW, "https://cvv.org.br/chat") }.touchHeight(),
-            style = link,
         )
     }
 }

@@ -26,6 +26,7 @@ data class Cut(val size: Int, val weight: Int, val optical: Int) {
 /** Light letters on a dark page look heavier than they are, so they are drawn a little thinner. */
 class DiariCuts(dark: Boolean) {
     val day = Cut(62, if (dark) 460 else 500, 60)
+    val title = Cut(34, if (dark) 460 else 500, 34)
     val weekday = Cut(16, if (dark) 570 else 600, 16)
     val month = Cut(15, if (dark) 380 else 400, 15)
     val body = Cut(19, if (dark) 380 else 400, 19)

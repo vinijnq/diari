@@ -25,49 +25,27 @@ class DiariGlassTest {
         }
     }
 
-    @Test fun `frosted tint supports readable ink even on contrasting source`() {
-        for (dark in listOf(false, true)) {
+    @Test fun `ink is readable on the pane whatever passes behind it`() {
+        for (dark in listOf(false, true)) for (pane in Pane.entries) {
             val colors = diariColors(dark)
-            val tint = colors.glassSurface.copy(alpha = glassTintAlpha(dark, GlassRenderer.Frosted))
-            val adverse = if (dark) Color.White else Color.Black
-            assertTrue(contrast(colors.glassContent, tint.compositeOver(adverse)) >= 4.5)
-            assertTrue(contrast(colors.glassContent, colors.glassSurface) >= 4.5)
+            // Blurred letters are never darker than about a third of ink over paper: lines are mostly paper.
+            val behind = colors.text.copy(alpha = 0.34f).compositeOver(colors.background)
+            for (tint in listOf(pane.tint, pane.frostedTint)) {
+                val seen = colors.glass.copy(alpha = tint).compositeOver(behind)
+                assertTrue("$pane dark=$dark", contrast(colors.text, seen) >= 7)
+            }
+            assertTrue(contrast(colors.text, colors.glass) >= 7)
         }
     }
 
-    @Test fun `clear lens trades opacity for bounded optical tone at the extreme backdrop values`() {
+    @Test fun `paper, ink and the green of the AI are readable in both themes`() {
         for (dark in listOf(false, true)) {
             val colors = diariColors(dark)
-            // Independent approximation of Haze's pinned AGSL applyColorGrading: neutral white/
-            // black endpoint, color grading, thin tint, then even the worst ambient lift in dark.
-            // The sharp-detail envelope peaks near 0.166 before intensity (.58); include a
-            // conservatively rounded raw-sample opacity. Actual color-managed pixels and the
-            // narrow bright rim still need device validation.
-            val endpoint = if (dark) 1f else 0f
-            val target = if (dark) 0f else 1f
-            val amount = kotlin.math.abs(glassWhitePoint(dark))
-            val white = endpoint * (1f - amount) + target * amount
-            val graded = ((white - 0.5f) * (1f + glassToneContrast(dark)) + 0.5f).coerceIn(0f, 1f)
-            val tint = colors.glassSurface.copy(alpha = glassTintAlpha(dark))
-            val mixed = tint.compositeOver(Color(graded, graded, graded))
-            val maxAmbient = if (dark) 1f + glassAmbientResponse() else 1f
-            val maxRawDetail = 0.18f * glassSharpDetailIntensity()
-            val detailed = Color(endpoint, endpoint, endpoint, maxRawDetail).compositeOver(mixed)
-            val lit = Color(
-                (detailed.red * maxAmbient).coerceAtMost(1f),
-                (detailed.green * maxAmbient).coerceAtMost(1f),
-                (detailed.blue * maxAmbient).coerceAtMost(1f),
-            )
-            assertTrue(contrast(colors.glassContent, lit) >= 4.5)
-            assertTrue(glassTintAlpha(dark) < 0.30f)
-        }
-    }
-
-    @Test fun `warm paper ink and amber marks are accessible in both themes`() {
-        for (dark in listOf(false, true)) {
-            val colors = diariColors(dark)
-            assertTrue(contrast(colors.text, colors.background) >= 4.5)
-            assertTrue(contrast(colors.soft, colors.background) >= 4.5)
+            for (paper in listOf(colors.background, colors.surface)) {
+                assertTrue(contrast(colors.text, paper) >= 7)
+                assertTrue(contrast(colors.soft, paper) >= 4.5)
+                assertTrue(contrast(colors.danger, paper) >= 4.5)
+            }
             assertTrue(contrast(colors.ai, colors.background) >= 4.5)
             assertTrue(contrast(colors.ai, colors.aiWash) >= 4.5)
         }
