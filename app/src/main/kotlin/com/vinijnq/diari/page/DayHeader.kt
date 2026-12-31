@@ -66,7 +66,8 @@ fun DayHeader(
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicText(date.dayOfMonth.toString(), numberModifier, style = title)
-                BasicText("de " + date.monthSeenFrom(today), style = title)
+                BasicText("de", style = title)
+                BasicText(date.monthSeenFrom(today), style = title)
             }
             BasicText(
                 weekday,
