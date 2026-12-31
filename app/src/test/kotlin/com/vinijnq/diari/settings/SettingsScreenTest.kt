@@ -30,10 +30,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import com.vinijnq.diari.MainActivity
+import com.vinijnq.diari.lock.Lock
+import com.vinijnq.diari.lock.LockChoice
 import com.vinijnq.diari.ui.DiariTheme
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -48,18 +52,22 @@ class SettingsScreenTest {
 
     private val network = FakeNetwork()
     private lateinit var settings: Settings
+    private lateinit var lock: Lock
     private var choosing by mutableStateOf(false)
 
     @Before
     fun open() {
         val app = rule.activity.application
         settings = Settings(app.getSharedPreferences("teste", Context.MODE_PRIVATE), File(app.cacheDir, "m"), FakeVault(), network.openRouter)
+        lock = Lock(app.getSharedPreferences("test-lock", Context.MODE_PRIVATE), phoneHasLock = { true })
         rule.runOnUiThread {
             rule.activity.setContent {
                 DiariTheme {
                     Box(Modifier.background(DiariTheme.colors.background)) {
-                        if (choosing) ModelsScreen(settings) { choosing = false }
-                        else SettingsScreen(settings, onModels = { choosing = true })
+                        if (choosing) ModelsScreen(settings, onBack = { choosing = false }) { choosing = false }
+                        else SettingsScreen(settings, onModels = { choosing = true }, onBack = {}) {
+                            LockChoice(lock, ask = { _, confirmed -> confirmed() })
+                        }
                     }
                 }
             }
@@ -81,6 +89,8 @@ class SettingsScreenTest {
     @Test
     fun `pasting a key keeps it and never shows it`() {
         shot("ajustes-vazio")
+        rule.onNodeWithText("Do teu jeito").assertDoesNotExist()
+        rule.onNodeWithText("dias anteriores inteiros", substring = true).assertIsDisplayed()
         rule.onNodeWithContentDescription("Cola a chave aqui").performTextInput(FakeNetwork.KEY)
         rule.onNodeWithContentDescription("Cola a chave aqui").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         shot("ajustes-chave")
@@ -108,7 +118,7 @@ class SettingsScreenTest {
         rule.onNodeWithText("Escolher").performClick()
         waitFor { settings.models != null }
         shot("modelos")
-        rule.onNodeWithText("Mais baratos").performClick()
+        rule.onNodeWithText("Preço").performClick()
         shot("modelos-baratos")
         rule.onNode(hasSetTextAction()).performTextInput("garca mini")
         shot("modelos-procura")
@@ -117,6 +127,14 @@ class SettingsScreenTest {
         rule.waitForIdle()
         assertEquals("lagoa/garca-4-mini", settings.model)
         rule.onNodeWithText("Garça 4 Mini").assertIsDisplayed()
+    }
+
+    @Test
+    fun `compact lock row still toggles through confirmation`() {
+        rule.onNodeWithText("Bloqueio do diário").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertTrue(lock.isOn) }
+        rule.onNodeWithText("Bloqueio do diário").performClick()
+        rule.runOnIdle { assertFalse(lock.isOn) }
     }
 
     @Test

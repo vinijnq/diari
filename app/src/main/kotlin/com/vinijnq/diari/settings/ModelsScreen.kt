@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -45,10 +46,10 @@ import com.vinijnq.diari.ui.tappable
 import com.vinijnq.diari.ui.glass.DiariGlassIcon
 import com.vinijnq.diari.ui.glass.DiariGlassGlyph
 
-private enum class Order(val title: String, val sort: (List<Model>) -> List<Model>) {
-    Popular("Mais usados", { it }),
-    Smart("Mais inteligentes", { all -> all.filter { it.intelligence != null }.sortedByDescending { it.intelligence } }),
-    Cheap("Mais baratos", { all -> all.sortedBy { (it.reads ?: Double.MAX_VALUE) + (it.writes ?: Double.MAX_VALUE) } }),
+private enum class Order(val title: String, val description: String, val sort: (List<Model>) -> List<Model>) {
+    Popular("Usados", "Mais usados", { it }),
+    Smart("Inteligência", "Mais inteligentes", { all -> all.filter { it.intelligence != null }.sortedByDescending { it.intelligence } }),
+    Cheap("Preço", "Mais baratos", { all -> all.sortedBy { (it.reads ?: Double.MAX_VALUE) + (it.writes ?: Double.MAX_VALUE) } }),
 }
 
 /** Every model that can answer in writing, to look for one by name and pick it. */
@@ -90,24 +91,28 @@ fun ModelsScreen(settings: Settings, onBack: (() -> Unit)? = null, onChosen: () 
         ) {
             item(key = "ordem") {
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) { Order.entries.forEach { OrderName(it, it == order) { order = it } } }
             }
             if (models == null) item(key = "espera") {
-                if (fresh == null) Explained("Buscando a lista…")
-                else TryAgain("Não consegui buscar a lista. Vê se tu tá com internet.") { attempt++ }
+                if (fresh == null) Explained("Buscando…")
+                else TryAgain("Não consegui buscar os modelos.") { attempt++ }
             } else {
                 if (fresh == false) item(key = "velha") {
-                    TryAgain("Essa lista é da última vez que tu abriu. Os preços podem ter mudado.") { attempt++ }
-                } else if (words.isEmpty()) item(key = "legenda") {
-                    Explained(
-                        "Preço por milhão de tokens. A inteligência é a nota da Artificial Analysis.",
-                        Modifier.padding(bottom = 14.dp),
+                    TryAgain("Lista em cache. Preços podem ter mudado.") { attempt++ }
+                }
+                if (shown.isNotEmpty()) item(key = "legenda") {
+                    BasicText(
+                        "US$/1M tokens · entrada/saída · nota AA",
+                        Modifier.padding(vertical = 4.dp).semantics {
+                            contentDescription = "Preços em dólares por milhão de tokens de entrada e saída. AA é a nota da Artificial Analysis."
+                        },
+                        style = rememberStyle(rememberCuts().hint.copy(size = 12, optical = 12), 18.sp).copy(color = DiariTheme.colors.soft),
                     )
                 }
-                if (shown.isEmpty()) item(key = "nada") { Explained("Nenhum modelo com esse nome.") }
+                if (shown.isEmpty()) item(key = "nada") { Explained("Sem resultados") }
                 items(shown, key = { it.id }) { model ->
                     ModelLine(model, model.id == settings.model) {
                         settings.choose(model)
@@ -126,9 +131,9 @@ private fun OrderName(order: Order, chosen: Boolean, onTap: () -> Unit) {
     val cuts = rememberCuts()
     BasicText(
         order.title,
-        Modifier.semantics { selected = chosen }.tappable("Ordenar", onTap)
+        Modifier.semantics { selected = chosen; contentDescription = order.description }.tappable("Ordenar", onTap)
             .background(if (chosen) colors.selection else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(24.dp))
-            .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp),
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
         style = rememberStyle(cuts.hint.copy(weight = if (chosen) cuts.weekday.weight else cuts.hint.weight))
             .copy(color = if (chosen) colors.text else colors.soft),
     )
@@ -148,12 +153,22 @@ private fun ModelLine(model: Model, chosen: Boolean, onTap: () -> Unit) {
     val cuts = rememberCuts()
     val facts = listOfNotNull(
         model.maker,
-        model.intelligence?.let { "inteligência ${Math.round(it)}" },
-        model.context?.let { "lê até ${tokens(it)}" },
-    ).joinToString(", ")
+        model.intelligence?.let { "AA ${Math.round(it)}" },
+        model.context?.let { "Contexto ${tokens(it)}" },
+    ).joinToString(" · ")
+    val spokenFacts = listOfNotNull(
+        model.maker,
+        model.intelligence?.let { "Inteligência Artificial Analysis: ${Math.round(it)}" },
+        model.context?.let { "Contexto: ${tokens(it)}" },
+    ).joinToString(". ")
+    val compactPrice = when {
+        model.isFree -> "Grátis"
+        model.reads == null || model.writes == null -> "Preço variável"
+        else -> "${dollars(model.reads)} / ${dollars(model.writes).removePrefix("US$ ")}"
+    }
     Column(
         Modifier.fillMaxWidth().semantics { selected = chosen }.tappable("Escolher", onTap)
-            .heightIn(min = 64.dp).padding(vertical = 14.dp),
+            .heightIn(min = 64.dp).padding(vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BasicText(
@@ -164,9 +179,15 @@ private fun ModelLine(model: Model, chosen: Boolean, onTap: () -> Unit) {
             )
             if (chosen) DiariGlassIcon(DiariGlassGlyph.Check, Modifier.size(22.dp), color = colors.text)
         }
-        if (chosen) Explained("em uso")
-        BasicText(model.priceLine, style = rememberStyle(cuts.month, 22.sp).copy(color = colors.text))
-        Explained(facts)
-        model.leaves?.let { Explained("Sai do ar em ${it.dayOfMonth} de ${it.monthName}") }
+        BasicText(
+            compactPrice,
+            Modifier.semantics { contentDescription = model.priceLine + " por milhão de tokens" },
+            style = rememberStyle(cuts.hint, 21.sp).copy(color = colors.text),
+        )
+        BasicText(
+            facts, Modifier.semantics { contentDescription = spokenFacts },
+            style = rememberStyle(cuts.hint, 20.sp).copy(color = colors.soft),
+        )
+        model.leaves?.let { Explained("Sai do ar: ${it.dayOfMonth} de ${it.monthName}") }
     }
 }

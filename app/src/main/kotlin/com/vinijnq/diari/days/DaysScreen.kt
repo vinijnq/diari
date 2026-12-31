@@ -147,20 +147,11 @@ fun DaysScreen(
             contentPadding = PaddingValues(top = top + 8.dp, bottom = bottom + 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            item(key = "resultado") {
-                val label = when {
-                    found == null -> "Procurando…"
-                    found?.isEmpty() == true -> "Nenhum resultado"
-                    found?.size == 1 -> "1 dia encontrado"
-                    else -> "${found?.size} dias encontrados"
-                }
-                BasicText(
-                    label, Modifier.column().padding(bottom = 14.dp).semantics { heading() },
-                    style = rememberStyle(cuts.weekday, 23.sp).copy(color = colors.text),
-                )
+            if (found == null) item(key = "buscando") {
+                Explained("Buscando…", Modifier.column())
             }
             if (found?.isEmpty() == true) item(key = "nada") {
-                Explained("Nada com isso nos teus dias.", Modifier.column())
+                Explained("Sem resultados", Modifier.column())
             }
             items(found.orEmpty(), key = { it.date.toEpochDay() }) { day ->
                 FoundDay(day, today, Modifier.column(), onDay, onPassage)
@@ -256,7 +247,7 @@ private fun DayLine(
             Column(Modifier.padding(start = 46.dp, bottom = 6.dp)) {
                 Explained(
                     if (failed) "Não consegui apagar. Tenta de novo."
-                    else "Apagar o dia ${date.dayOfMonth} inteiro? Não tem como voltar atrás.",
+                    else "Apagar dia ${date.dayOfMonth}? Não há como desfazer.",
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Act("Apagar") { failed = !onDelete() }
