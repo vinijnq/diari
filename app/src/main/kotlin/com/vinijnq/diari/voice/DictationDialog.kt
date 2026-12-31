@@ -234,7 +234,9 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
             Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val compact = maxHeight < 500.dp || LocalDensity.current.fontScale >= 1.5f
+            val largeText = LocalDensity.current.fontScale >= 1.5f
+            val compact = maxHeight < 500.dp || largeText
+            val splitRecording = maxWidth < 300.dp || largeText
             val wholeScroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
             // A secure Dialog lives in its own window and cannot sample the page's Haze source.
             // Use the shared opaque fallback; never capture an image of private diary content.
@@ -318,7 +320,7 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
                             stop?.stop()
                             phase = Phase.Decode
                         }
-                        if (LocalDensity.current.fontScale >= 1.5f || maxWidth < 300.dp) {
+                        if (splitRecording) {
                             Column(
                                 Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
