@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.vinijnq.diari.ui.DiariTheme
 
 enum class DiariGlassGlyph {
-    Back, Search, Settings, Close, Microphone, Check, ChevronLeft, ChevronRight, Calendar, List, Lock, Redo, Stop,
+    Back, Search, Settings, Close, Microphone, Check, ChevronLeft, ChevronRight, Calendar, List, Lock, Redo, Stop, Pin, People, Shuffle,
 }
 
 /**
@@ -135,6 +135,34 @@ private fun DrawScope.drawGlyph(glyph: DiariGlassGlyph, color: Color, direction:
                 topLeft = Offset(5.2f, 5.2f), size = Size(13.6f, 13.6f), style = ink,
             )
             path(19.2f, 5.4f, 18.5f, 9.9f, 14f, 9.3f)
+        }
+        DiariGlassGlyph.Pin -> {
+            line(8f, 4f, 16f, 4f)
+            path(9.6f, 4f, 9.6f, 9.6f, 6.6f, 14f, 17.4f, 14f, 14.4f, 9.6f, 14.4f, 4f)
+            line(12f, 14f, 12f, 20.4f)
+        }
+        DiariGlassGlyph.People -> {
+            fun shoulders(from: Float, to: Float, top: Float) = drawPath(
+                Path().apply {
+                    moveTo(from, 19f)
+                    cubicTo(from, top, to, top, to, 19f)
+                },
+                color, style = ink,
+            )
+            drawCircle(color, radius = 3.3f, center = Offset(9f, 8f), style = ink)
+            shoulders(3.2f, 14.8f, 11.6f)
+            drawArc(
+                color, startAngle = -100f, sweepAngle = 200f, useCenter = false,
+                topLeft = Offset(12.6f, 5.2f), size = Size(5.6f, 5.6f), style = ink,
+            )
+            path(17.6f, 14.2f, 19.8f, 15.8f, 20.8f, 19f)
+        }
+        DiariGlassGlyph.Shuffle -> {
+            path(4f, 7.5f, 7.6f, 7.5f, 15.4f, 16.5f, 20f, 16.5f)
+            path(4f, 16.5f, 7.6f, 16.5f, 9.6f, 14.2f)
+            path(13.4f, 9.8f, 15.4f, 7.5f, 20f, 7.5f)
+            path(17.4f, 4.9f, 20f, 7.5f, 17.4f, 10.1f)
+            path(17.4f, 13.9f, 20f, 16.5f, 17.4f, 19.1f)
         }
         DiariGlassGlyph.Stop -> drawRoundRect(
             color, topLeft = Offset(6.2f, 6.2f), size = Size(11.6f, 11.6f),

@@ -34,10 +34,16 @@ class Questions(
     private val notebook = Notebook(File(folder, "caderno"))
     private val saver = Saver(writer, files::write)
     private val reader = Reader(mind)
+
+    /** What starts in one day and ends in another. */
+    val pins = Pins(File(folder, "pins"), diary, writer)
+
+    /** What he fixed about who is who. */
+    val fixes = Fixes(File(folder, "pessoas.json"))
+
     private val readings = ConcurrentHashMap<LocalDate, MutableState<Reading>>()
 
     private var job: Job? = null
-    private var notes: Job? = null
 
     /** What the AI is doing: reading the page, or looking for the next question of one mark. */
     sealed interface Busy {
@@ -52,7 +58,7 @@ class Questions(
     var trouble: Pair<Busy, Trouble.Kind>? by mutableStateOf(null)
         private set
 
-    val saveFailed: Boolean get() = saver.failed
+    val saveFailed: Boolean get() = saver.failed || pins.saveFailed
 
     fun of(date: LocalDate): Reading = stateOf(date).value
 
@@ -68,7 +74,9 @@ class Questions(
         ask(Busy.WithTheDay) {
             val today = dayOf(page.date) ?: return@ask
             val past = pastFor(today)
-            val read = reader.read(today, past)
+            val toNote = daysToNote(page.date)
+            // One request for everything that is wanted of the day.
+            val read = reader.read(today, past, pins.openBefore(page.date), pins.refusedUntil(page.date), toNote, whoIsWho())
             val now = of(page.date)
             // What he answered stays. The rest of the old marks give their place to the new ones.
             val answered = now.marks.filter(Mark::isAnswered)
@@ -82,7 +90,8 @@ class Questions(
                 past = past.map { it.date },
                 care = read.care,
             ))
-            updateNotebook(page.date)
+            pins.offer(page.date, read.pins)
+            writeNotes(toNote + today, read.notes)
         }
     }
 
@@ -91,7 +100,6 @@ class Questions(
         val date = diary.open.date
         if (!diary.open.finished) return
         stop()
-        notes?.cancel()
         keep(date, Reading())
         // The note was also made from the answers. The new reading makes another one.
         writer.execute { notebook.delete(date) }
@@ -128,7 +136,10 @@ class Questions(
             val today = dayOf(date) ?: return@ask
             // Only the older days that this spot already talks about.
             val past = withContext(Dispatchers.IO) { on.turns.mapNotNull { it.from }.distinct().mapNotNull(::dayOnDisk) }
-            val next = reader.deeper(today, of(date), on, past)
+            val next = reader.deeper(
+                today, of(date), on, past,
+                people = whoIsWho().filter { one -> (one.alsoCalled + one.name).any(today.words::hasName) },
+            )
             val now = of(date)
             keep(date, now.copy(care = now.care || next.care).change(mark) {
                 if (next.turn == null) it.copy(done = true) else it.copy(turns = it.turns + next.turn)
@@ -144,19 +155,21 @@ class Questions(
     }
 
     /**
-     * Forgets everything about a day that is being deleted: its questions, its note, and what other days quote of it.
+     * Forgets everything about a day that is being deleted: its questions, its note, its pins, and what other days quote of it.
      *
      * Any thinking stops first, so nothing about that day can be written after this.
      */
     fun forget(date: LocalDate) {
         val wasReading = busy == Busy.WithTheDay
         stop()
-        notes?.cancel()
         stateOf(date).value = Reading()
         saver.drop(date) {
             files.delete(date)
+            val gone = notebook.read(date)?.people.orEmpty().map { nameKey(it.name) }.toSet()
             notebook.delete(date)
+            if (gone.isNotEmpty()) fixes.forget(gone - notebook.all().values.flatMap { it.people }.map { nameKey(it.name) }.toSet())
         }
+        pins.forget(date)
         for (other in files.dates()) {
             if (other == date) continue
             val reading = of(other)
@@ -166,7 +179,30 @@ class Questions(
         if (wasReading && date != diary.open.date) read()
     }
 
-    fun flush() = saver.flush()
+    /** Everyone he writes about, also who he took off the list. */
+    suspend fun people(): List<Person> {
+        val fixed = fixes.all
+        return withContext(Dispatchers.IO) { peopleIn(notebook.all(), fixed) }
+    }
+
+    /** The ones the AI has at hand to know who he is talking about. */
+    private suspend fun whoIsWho() = people().filter { !it.hidden }.take(AT_HAND)
+
+    /** Everything he wrote about [person], from the first day to the last. */
+    suspend fun momentsWith(person: Person): List<Moment> {
+        val dates = diary.pastDays + diary.openDate
+        return withContext(Dispatchers.IO) {
+            dates.sorted().flatMap { date ->
+                val text = diary.read(date)?.text.orEmpty()
+                momentsIn(date, of(date).wovenIn(text), person, isNoted = notebook.read(date) != null)
+            }
+        }
+    }
+
+    fun flush() {
+        saver.flush()
+        pins.flush()
+    }
 
     private fun keep(date: LocalDate, reading: Reading) {
         stateOf(date).value = reading
@@ -175,8 +211,6 @@ class Questions(
 
     private fun ask(about: Busy, work: suspend () -> Unit) {
         job?.cancel()
-        // This reading catches the notebook up again when it ends.
-        if (about == Busy.WithTheDay) notes?.cancel()
         busy = about
         trouble = null
         lateinit var mine: Job
@@ -206,27 +240,24 @@ class Questions(
         return all.filter { it.date in chosen }
     }
 
-    /** Catches the notebook up with every day that is new or got more answers. Nobody waits for it. */
-    private fun updateNotebook(upTo: LocalDate) {
-        notes = scope.launch {
-            try {
-                val days = pastDays(upTo) + listOfNotNull(dayOf(upTo))
-                makeNotes(withContext(Dispatchers.IO) { days.filter { !notebook.isCurrent(it.date, it.words) } })
-            } catch (_: Trouble) {
-                // Next time. Without a note, the day is noted before anything is chosen.
-            }
-        }
+    /** The newest days before [date] that have no note or got more answers since. A few go along with each reading. */
+    private suspend fun daysToNote(date: LocalDate): List<DayText> {
+        val late = pastDays(date).asReversed()
+        return withContext(Dispatchers.IO) { late.filter { !notebook.isCurrent(it.date, it.words) } }
+            .take(NOTED_ALONG).inPartsOf(NOTES_AT_ONCE) { it.size }.firstOrNull().orEmpty()
     }
 
+    /** Only for a diary that is already long and has days without a note, which have to be there before anything is chosen. */
     private suspend fun makeNotes(days: List<DayText>) {
-        for (part in days.inPartsOf(NOTES_AT_ONCE) { it.size }) {
-            val made = reader.note(part)
-            // On the thread that also deletes, so a day thrown away in the meantime cannot get its note back.
-            val saved = writer.submit {
-                for (day in part) made[day.date]?.let { runCatching { notebook.write(day.date, day.words, it) } }
-            }
-            withContext(Dispatchers.IO) { saved.get() }
+        for (part in days.inPartsOf(NOTES_AT_ONCE) { it.size }) writeNotes(part, reader.note(part, whoIsWho()))
+    }
+
+    private suspend fun writeNotes(days: List<DayText>, made: Map<LocalDate, Note>) {
+        // On the thread that also deletes, so a day thrown away in the meantime cannot get its note back.
+        val saved = writer.submit {
+            for (day in days) made[day.date]?.let { runCatching { notebook.write(day.date, day.words, it) } }
         }
+        withContext(Dispatchers.IO) { saved.get() }
     }
 
     private suspend fun pastDays(before: LocalDate): List<DayText> {
@@ -245,6 +276,10 @@ class Questions(
         /** Up to this many letters, some weeks of days, everything is read whole every night. */
         const val ALL_OF_IT = 40_000
         private const val NOTES_AT_ONCE = 20_000
+        private const val NOTED_ALONG = 8
+
+        /** How many people go along with a day. */
+        private const val AT_HAND = 40
     }
 }
 

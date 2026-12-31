@@ -35,9 +35,9 @@ class QuestionsTest {
 
     private val good = FakeMind(
         "leitura_do_dia" to """{"risco":false,"perguntas":[{"frase":2,"trecho":"ficou quieta","depois_da":2,"pergunta":"No dia 3 tu disse que ia falar. E aí?",
-            "antigo":{"data":"2027-01-03","trecho":"eu falo com ela"}}]}""",
+            "antigo":{"data":"2027-01-03","trecho":"eu falo com ela"}}],
+            "caderno":[{"data":"2027-01-03","vai_fazer":["falar com ela"]},{"data":"2027-01-10","cenas":["feira"]}]}""",
         "mais_fundo" to """{"risco":false,"pergunta":"E o que tu quase disse?","antigo":null}""",
-        "caderno" to """{"dias":[{"data":"2027-01-03","vai_fazer":["falar com ela"]},{"data":"2027-01-10","cenas":["feira"]}]}""",
     )
 
     private fun file(name: String) = File(temp.root, name)
@@ -80,7 +80,32 @@ class QuestionsTest {
         assertEquals(listOf("Não falei.", "Quase pedi desculpa."), again.turns.map { it.answer })
         assertEquals(text, PageFiles(file("dias")).read(day)!!.text)
         assertEquals(listOf("falar com ela"), Notebook(file("caderno")).read(before)!!.plans)
+        assertEquals(listOf("feira"), Notebook(file("caderno")).read(day)!!.scenes)
+        assertEquals("the day and the notebook in one request", listOf("leitura_do_dia", "mais_fundo"), good.asked.map { it.name })
         assertTrue("Não falei." in good.asked.last { it.name == "mais_fundo" }.user)
+    }
+
+    @Test
+    fun `a day that got answers after its note is noted again with the next one`() {
+        val diary = diary()
+        with(good, diary) {
+            diary.finish(true)
+            read()
+            wait()
+            answer(day, of(day).marks.single().id, 0, "Não falei.")
+        }
+        clock.now = clock.now.plusSeconds(86_400)
+        diary.refresh()
+        diary.write(day.plusDays(1), "Nada demais hoje.", emptyList())
+        with(good, diary) {
+            diary.finish(true)
+            read()
+            wait()
+        }
+        assertEquals(2, good.asked.size)
+        val sent = good.asked.last().user
+        assertTrue(sent, sent.endsWith("Dias pra anotar no caderno: 2027-01-10, 2027-01-11."))
+        assertFalse("it is already there to be read", "<so_anotar>" in sent)
     }
 
     @Test

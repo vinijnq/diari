@@ -20,14 +20,35 @@ data class DayText(val date: LocalDate, val text: String, val answers: List<Turn
  */
 class Reader(private val mind: Mind) {
 
-    class Read(val marks: List<Mark>, val care: Boolean)
+    class Read(
+        val marks: List<Mark>,
+        val care: Boolean,
+        val pins: Pinned = Pinned(emptyList(), emptyList()),
+        val notes: Map<LocalDate, Note> = emptyMap(),
+    )
 
-    /** [past] are the days to have at hand, whole. */
-    suspend fun read(today: DayText, past: List<DayText>): Read {
+    /** What starts today and what today ends. */
+    class Pinned(val starts: List<Pin>, val ends: List<Ending>)
+
+    /**
+     * Everything there is to find in a day, asked only once: the questions, the pins, and the notes of the notebook.
+     *
+     * [past] are the days to have at hand, whole. [open] are the pins today may end, and [refused] the words he did not
+     * want to pin. [people] is who is who. [toNote] are older days that need a note again. Today always gets one.
+     */
+    suspend fun read(
+        today: DayText,
+        past: List<DayText>,
+        open: List<OpenPin> = emptyList(),
+        refused: List<String> = emptyList(),
+        toNote: List<DayText> = emptyList(),
+        people: List<Person> = emptyList(),
+    ): Read {
         val found = mind.think(
-            Ask("leitura_do_dia", Prompts.READ, readRequest(today, past), Schemas.READ, Effort.High),
+            Ask("leitura_do_dia", Prompts.READ, readRequest(today, past, open, refused, toNote, people), Schemas.READ, Effort.High),
         )
-        if (found.optBoolean("risco")) return Read(emptyList(), care = true)
+        val notes = notesIn(found.optJSONArray("caderno"), toNote + today, people)
+        if (found.optBoolean("risco")) return Read(emptyList(), care = true, notes = notes)
 
         val sentences = sentencesOf(today.text)
         val marks = mutableListOf<Draft>()
@@ -47,15 +68,19 @@ class Reader(private val mind: Mind) {
                 )
             },
             care = false,
+            pins = pinsIn(found, today, sentences, open),
+            notes = notes,
         )
     }
 
     class Next(val turn: Turn?, val care: Boolean)
 
     /** The next question under [mark], or none when this spot has given what it had. */
-    suspend fun deeper(today: DayText, reading: Reading, mark: Mark, past: List<DayText>): Next {
+    suspend fun deeper(
+        today: DayText, reading: Reading, mark: Mark, past: List<DayText>, people: List<Person> = emptyList(),
+    ): Next {
         val next = mind.think(
-            Ask("mais_fundo", Prompts.DEEPER, deeperRequest(today, reading, mark, past), Schemas.DEEPER, Effort.High),
+            Ask("mais_fundo", Prompts.DEEPER, deeperRequest(today, reading, mark, past, people), Schemas.DEEPER, Effort.High),
         )
         if (next.optBoolean("risco")) return Next(null, care = true)
         val question = next.text("pergunta")?.asQuestion() ?: return Next(null, care = false)
@@ -87,12 +112,45 @@ class Reader(private val mind: Mind) {
     }
 
     /** One note for each of [days] that the model gave back. */
-    suspend fun note(days: List<DayText>): Map<LocalDate, Note> {
-        val notes = mind.think(Ask("caderno", Prompts.NOTE, noteRequest(days), Schemas.NOTE, Effort.Low))
-        val asked = days.map { it.date }.toSet()
-        return notes.optJSONArray("dias")?.objects().orEmpty().mapNotNull { day ->
-            dateOf(day.text("data"))?.takeIf { it in asked }?.let { it to Note.from(day) }
+    suspend fun note(days: List<DayText>, people: List<Person> = emptyList()): Map<LocalDate, Note> {
+        val notes = mind.think(Ask("caderno", Prompts.NOTE, noteRequest(days, people), Schemas.NOTE, Effort.Low))
+        return notesIn(notes.optJSONArray("dias"), days, people)
+    }
+
+    private fun notesIn(json: JSONArray?, days: List<DayText>, people: List<Person>): Map<LocalDate, Note> {
+        val known = people.associateBy { nameKey(it.name) }
+        return json?.objects().orEmpty().mapNotNull { one ->
+            val day = days.find { it.date == dateOf(one.text("data")) } ?: return@mapNotNull null
+            val note = Note.from(one)
+            day.date to note.copy(people = note.people.mapNotNull { checkSomeone(it, day, known) }.distinct())
         }.toMap()
+    }
+
+    /** Someone who is on the page by the words that were given, with who it is only if the page says it. */
+    private fun checkSomeone(one: Someone, day: DayText, known: Map<String, Person>): Someone? {
+        val pages = listOf(day.text) + day.answers.map { it.answer }
+        val called = listOf(one.called, one.name).firstOrNull { words -> pages.any { it.hasName(words) } } ?: return null
+        val name = known[nameKey(one.name)]?.name ?: one.name.takeIf { name -> pages.any { it.hasName(name) } } ?: called
+        val who = one.who?.let { quoted -> pages.firstNotNullOfOrNull { page -> findQuote(page, quoted)?.let(page::substring) } }
+        return one.copy(name = name, called = called, who = who)
+    }
+
+    private fun pinsIn(found: JSONObject, today: DayText, sentences: List<Sentence>, open: List<OpenPin>): Pinned {
+        fun quote(json: JSONObject): String? {
+            val words = wordsOf(json, today.text, sentences) ?: return null
+            // A piece this small says nothing days later.
+            val whole = if (words.last - words.first < SMALL_QUOTE) thoughtAround(today.text, words) else words
+            return today.text.substring(whole)
+        }
+        val ends = found.optJSONArray("termina")?.objects().orEmpty().filter { it.optBoolean("passa", true) }.mapNotNull { json ->
+            val pin = json.number("pin")?.let { open.getOrNull(it - 1) }?.pin ?: return@mapNotNull null
+            quote(json)?.let { Ending(pin.id, it) }
+        }.distinctBy { it.pin }
+        val starts = found.optJSONArray("comeca")?.objects().orEmpty().filter { it.optBoolean("passa", true) }.mapNotNull { json ->
+            val due = dateOf(json.text("quando"))?.takeIf { it >= today.date && it <= today.date.plusYears(2) }
+            quote(json)?.let { Pin(UUID.randomUUID().toString(), today.date, it, due) }
+        }.distinctBy { it.quote }.take(MOST_NEW_PINS)
+        return Pinned(starts, ends)
     }
 
     private data class Draft(
@@ -108,12 +166,7 @@ class Reader(private val mind: Mind) {
         if (!json.optBoolean("passa", true)) return null
         val text = today.text
         val numbered = json.number("frase")?.let { sentences.getOrNull(it - 1) }
-        val quoted = json.text("trecho")
-        // Small models get a number or a letter wrong. The words in the sentence they named, then anywhere, then all of it.
-        val words = quoted?.let { quote ->
-            numbered?.let { findQuote(text.substring(it.range), quote)?.let { at -> at.first + it.range.first..at.last + it.range.first } }
-                ?: findQuote(text, quote)
-        } ?: numbered?.range ?: return null
+        val words = wordsOf(json, text, sentences) ?: return null
         val range = thoughtAround(text, words)
         val seam = seamFor(text, sentences, range, json.number("depois_da")) ?: return null
         val support = json.number("apoio")?.let { sentences.getOrNull(it - 1) }?.takeIf { it != numbered }
@@ -125,6 +178,15 @@ class Reader(private val mind: Mind) {
         if (unsure && support == null && ASKS_WHY.containsMatchIn(question)) return null
         val old = json.optJSONObject("antigo")?.let { checkOld(it, past) ?: return null }
         return Draft(range, seam, question, old)
+    }
+
+    /** Small models get a number or a letter wrong. The words in the sentence they named, then anywhere, then all of it. */
+    private fun wordsOf(json: JSONObject, text: String, sentences: List<Sentence>): IntRange? {
+        val numbered = json.number("frase")?.let { sentences.getOrNull(it - 1) }
+        return json.text("trecho")?.let { quote ->
+            numbered?.let { findQuote(text.substring(it.range), quote)?.let { at -> at.first + it.range.first..at.last + it.range.first } }
+                ?: findQuote(text, quote)
+        } ?: numbered?.range
     }
 
     /** After the sentence that was asked for, if it is in the same paragraph and not before the mark. If not, right after the mark. */
@@ -146,6 +208,12 @@ class Reader(private val mind: Mind) {
     companion object {
         private const val MOST_OLD_DAYS = 4
         private const val NOTEBOOK_LOOK = 160_000
+        private const val MOST_NEW_PINS = 3
+        private const val MOST_NAMES = 4
+        private const val SMALL_QUOTE = 12
+
+        /** How many days ahead go written out, so that "quinta" is looked up and not counted. */
+        private const val DAYS_AHEAD = 14L
 
         /** Null for something that is not one short question to show on a page, and for the ones that fit any diary. */
         private fun String.asQuestion(): String? {
@@ -163,8 +231,20 @@ class Reader(private val mind: Mind) {
             RegexOption.IGNORE_CASE,
         )
 
-        internal fun readRequest(today: DayText, past: List<DayText>) = buildString {
+        internal fun readRequest(
+            today: DayText, past: List<DayText>, open: List<OpenPin>, refused: List<String>, toNote: List<DayText>,
+            people: List<Person>,
+        ) = buildString {
+            people(people)
             old(past)
+            // The ones that are already there to be read do not go twice.
+            val onlyToNote = toNote.filter { day -> past.none { it.date == day.date } }
+            if (onlyToNote.isNotEmpty()) {
+                append("<so_anotar>\n")
+                onlyToNote.forEach { dayWithAnswers(it) }
+                append("</so_anotar>\n\n")
+            }
+            pins(open, refused)
             numbered(today)
             if (today.answers.isNotEmpty()) append(answered(today))
             val unsure = sentencesOf(today.text).withIndex().filter { saysNotKnowing(today.text.substring(it.value.range)) }
@@ -172,14 +252,19 @@ class Reader(private val mind: Mind) {
                 append("Onde ela diz que não sabe: ").append(unsure.joinToString { "[${it.index + 1}]" })
                 append(". Se perguntar aí, precisa de \"apoio\".\n")
             }
-            append("Hoje é ").append(today.date.said()).append(".")
+            append("Hoje é ").append(today.date.said()).append(". Depois vem: ")
+            append((1..DAYS_AHEAD).joinToString("; ") { today.date.plusDays(it).said() }).append(".\n")
+            append("Dias pra anotar no caderno: ").append((toNote + today).joinToString { it.date.toString() }).append('.')
         }
 
         /** The two sentences after [seam]. */
         private fun String.next(seam: Int): String =
             sentencesOf(substring(seam)).take(2).joinToString(" ") { substring(seam + it.range.first, seam + it.end) }
 
-        private fun deeperRequest(today: DayText, reading: Reading, mark: Mark, past: List<DayText>) = buildString {
+        private fun deeperRequest(
+            today: DayText, reading: Reading, mark: Mark, past: List<DayText>, people: List<Person>,
+        ) = buildString {
+            people(people)
             old(past)
             val places = reading.placesIn(today.text)
             val seam = places.find { it.mark.id == mark.id }?.seam ?: today.text.length
@@ -207,22 +292,53 @@ class Reader(private val mind: Mind) {
             append("Hoje é ").append(today.date.said()).append(".")
         }
 
-        private fun noteRequest(days: List<DayText>) = buildString {
-            for (day in days) {
-                day(day.date.toString(), day)
-                if (day.answers.isNotEmpty()) append(answered(day))
-            }
+        private fun noteRequest(days: List<DayText>, people: List<Person>) = buildString {
+            people(people)
+            days.forEach { dayWithAnswers(it) }
             append("Dias pra anotar: ").append(days.joinToString { it.date.toString() }).append(".")
+        }
+
+        private fun StringBuilder.people(people: List<Person>) {
+            if (people.isEmpty()) return
+            append("<pessoas>\n")
+            for (person in people) {
+                append("- ").append(person.name.tame())
+                person.who?.let { append(": ").append(it.tame()) }
+                val also = person.alsoCalled.take(MOST_NAMES)
+                if (also.isNotEmpty()) append(". Ela também chama de: ").append(also.joinToString { it.tame() })
+                append('\n')
+            }
+            append("</pessoas>\n\n")
+        }
+
+        private fun StringBuilder.pins(open: List<OpenPin>, refused: List<String>) {
+            if (open.isNotEmpty()) {
+                append("<pins>\n")
+                open.forEachIndexed { i, (pin, around) ->
+                    append("pin ").append(i + 1).append(", de ").append(pin.date.said())
+                    pin.due?.let { append(", pra ").append(it.said()) }
+                    append(": ").append(pin.quote.tame()).append('\n')
+                    if (around != pin.quote) append("no meio de: ").append(around.tame()).append('\n')
+                }
+                append("</pins>\n\n")
+            }
+            if (refused.isNotEmpty()) {
+                append("<recusados>\n")
+                refused.forEach { append("- ").append(it.tame()).append('\n') }
+                append("</recusados>\n\n")
+            }
         }
 
         private fun StringBuilder.old(past: List<DayText>) {
             if (past.isEmpty()) return
             append("<antigos>\n")
-            for (day in past.sortedBy { it.date }) {
-                day(day.date.toString(), day)
-                if (day.answers.isNotEmpty()) append(answered(day))
-            }
+            past.sortedBy { it.date }.forEach { dayWithAnswers(it) }
             append("</antigos>\n\n")
+        }
+
+        private fun StringBuilder.dayWithAnswers(day: DayText) {
+            day(day.date.toString(), day)
+            if (day.answers.isNotEmpty()) append(answered(day))
         }
 
         private fun StringBuilder.day(name: String, day: DayText) {
@@ -290,6 +406,11 @@ internal object Schemas {
 
     private val old get() = orNull(thing("data" to text, "trecho" to text))
 
+    private val someone get() = thing("nome" to text, "como" to text, "quem" to orNull(text), "houve" to text)
+    private val note get() = thing(
+        "data" to text, "cenas" to texts, "pessoas" to list(someone), "aberto" to texts, "vai_fazer" to texts, "mudou" to texts,
+    )
+
     val READ = thing(
         "leitura" to text,
         "risco" to type("boolean"),
@@ -299,17 +420,13 @@ internal object Schemas {
                 "pergunta" to text, "resposta" to text, "antigo" to old, "passa" to type("boolean"),
             ),
         ),
+        "termina" to list(thing("pin" to number, "frase" to number, "trecho" to text, "passa" to type("boolean"))),
+        "comeca" to list(thing("frase" to number, "trecho" to text, "quando" to orNull(text), "passa" to type("boolean"))),
+        "caderno" to list(note),
     )
     val DEEPER = thing(
         "leitura" to text, "risco" to type("boolean"), "resposta" to orNull(text), "pergunta" to orNull(text), "antigo" to old,
     )
     val CHOOSE = thing("leitura" to text, "dias" to list(thing("data" to text, "porque" to text)))
-    val NOTE = thing(
-        "dias" to list(
-            thing(
-                "data" to text, "cenas" to texts, "pessoas" to texts, "aberto" to texts,
-                "vai_fazer" to texts, "mudou" to texts,
-            ),
-        ),
-    )
+    val NOTE = thing("dias" to list(note))
 }

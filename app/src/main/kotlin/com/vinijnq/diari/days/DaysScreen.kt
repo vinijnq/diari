@@ -41,7 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinijnq.diari.Travel
+import com.vinijnq.diari.ai.Pin
 import com.vinijnq.diari.diary.Page
+import com.vinijnq.diari.page.OpenPinLine
 import com.vinijnq.diari.settings.Explained
 import com.vinijnq.diari.ui.BigButton
 import com.vinijnq.diari.ui.Choices
@@ -83,9 +85,11 @@ fun DaysScreen(
     onBack: () -> Unit,
     calendar: Boolean,
     onCalendar: (Boolean) -> Unit,
+    pins: List<Pin> = emptyList(),
+    onPin: (Pin) -> Unit = {},
+    onPeople: () -> Unit = {},
+    onReread: () -> Unit = {},
 ) {
-    val colors = DiariTheme.colors
-    val cuts = rememberCuts()
     val months = remember(days) { days.sortedDescending().groupBy { YearMonth.from(it) } }
     val typed = search.text.toString()
     val searching = typed.trim().length >= Shelf.MIN
@@ -117,7 +121,11 @@ fun DaysScreen(
 
     GlassScene(
         onBack = onBack,
-        actions = { GlassButton(it, DiariGlassGlyph.Settings, "Ajustes", onSettings) },
+        actions = {
+            GlassButton(it, DiariGlassGlyph.Shuffle, "Reler um dia", onReread)
+            GlassButton(it, DiariGlassGlyph.People, "Pessoas", onPeople)
+            GlassButton(it, DiariGlassGlyph.Settings, "Ajustes", onSettings)
+        },
         bottom = {
             GlassSearch(search, it, Modifier.weight(1f))
             GlassButton(
@@ -150,13 +158,13 @@ fun DaysScreen(
             }
             else -> Days(list, room) {
                 item(key = "titulo") { SceneTitle("Diário", Modifier.column()) }
+                if (pins.isNotEmpty()) item(key = "pins") { Heading("Em aberto", Modifier.animateItem()) }
+                items(pins, key = { it.id }) { pin ->
+                    OpenPinLine(pin, today, Modifier.animateItem().column(), lead = NUMBER) { onPin(pin) }
+                }
                 months.forEach { (month, monthDays) ->
                     item(key = month.toString()) {
-                        BasicText(
-                            month.atDay(1).monthSeenFrom(today).replaceFirstChar { it.uppercaseChar() },
-                            Modifier.animateItem().column().padding(top = 26.dp, bottom = 6.dp).semantics { heading() },
-                            style = rememberStyle(cuts.month, 22.sp).copy(color = colors.soft),
-                        )
+                        Heading(month.atDay(1).monthSeenFrom(today).replaceFirstChar { it.uppercaseChar() }, Modifier.animateItem())
                     }
                     items(monthDays, key = { it.toEpochDay() }) { line(it, Modifier.animateItem().column()) }
                 }
@@ -168,7 +176,17 @@ fun DaysScreen(
 }
 
 @Composable
-private fun Days(state: LazyListState, room: PaddingValues, content: LazyListScope.() -> Unit) = LazyColumn(
+private fun Heading(words: String, modifier: Modifier) = BasicText(
+    words,
+    modifier.column().padding(top = 26.dp, bottom = 6.dp).semantics { heading() },
+    style = rememberStyle(rememberCuts().month, 22.sp).copy(color = DiariTheme.colors.soft),
+)
+
+/** How wide the column of the day numbers is. */
+private val NUMBER = 50.dp
+
+@Composable
+internal fun Days(state: LazyListState, room: PaddingValues, content: LazyListScope.() -> Unit) = LazyColumn(
     Modifier.fillMaxSize(), state,
     contentPadding = room,
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -182,7 +200,7 @@ private fun EraseSheet(date: LocalDate, onDismiss: () -> Unit, onErase: () -> Bo
     GlassSheet("Apagar um dia", onDismiss) {
         SheetWords(
             "Apagar ${date.dayOfMonth} de ${date.monthName}?",
-            if (failed) "Não consegui apagar. Tenta de novo." else "O texto, as perguntas e as respostas não voltam.",
+            if (failed) "Não consegui apagar. Tenta de novo." else "O texto, as perguntas, as respostas e os pins não voltam.",
         )
         Choices { part ->
             BigButton("Deixar", part(1f), Tone.Quiet, onDismiss)
@@ -191,7 +209,7 @@ private fun EraseSheet(date: LocalDate, onDismiss: () -> Unit, onErase: () -> Bo
     }
 }
 
-private fun Modifier.column() = widthIn(max = Rhythm.column).fillMaxWidth().padding(horizontal = Rhythm.margin)
+internal fun Modifier.column() = widthIn(max = Rhythm.column).fillMaxWidth().padding(horizontal = Rhythm.margin)
 
 @Composable
 private fun DayLine(
@@ -233,7 +251,7 @@ private fun DayLine(
 
 /** The number in its own column, on the line of the weekday, and under the weekday whatever is said about the day. */
 @Composable
-private fun DateRow(
+internal fun DateRow(
     date: LocalDate,
     modifier: Modifier,
     number: Modifier = Modifier,
@@ -244,7 +262,7 @@ private fun DateRow(
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
     Row(modifier) {
-        Box(Modifier.widthIn(min = 50.dp).alignBy(FirstBaseline)) {
+        Box(Modifier.widthIn(min = NUMBER).alignBy(FirstBaseline)) {
             BasicText(date.dayOfMonth.toString(), number, style = rememberStyle(cuts.listDay).copy(color = colors.text))
         }
         Column(Modifier.weight(1f).alignBy(FirstBaseline)) {

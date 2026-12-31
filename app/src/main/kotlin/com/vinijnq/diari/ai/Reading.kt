@@ -96,6 +96,13 @@ fun List<Place>.wovenUpTo(mark: String, text: String): String = buildString {
     }
 }
 
+/** The whole page as he reads it later, with every answer in its place and no question. */
+fun Reading.wovenIn(text: String): String {
+    val places = placesIn(text)
+    val last = places.lastOrNull() ?: return text
+    return places.wovenUpTo(last.mark.id, text) + "\n" + text.substring(last.seam)
+}
+
 /** What was marked, or, when a word in it was fixed, the half of it that is still the same. */
 private fun String.trace(quote: String, hint: Int): IntRange? {
     nearest(quote, hint)?.let { return it until it + quote.length }
@@ -142,7 +149,7 @@ fun findQuote(text: String, quoted: String): IntRange? {
 }
 
 /** Whole words only: "ela" is not inside "aquela". */
-private fun String.isWhole(at: Int, length: Int): Boolean =
+internal fun String.isWhole(at: Int, length: Int): Boolean =
     getOrNull(at - 1)?.isLetterOrDigit() != true && getOrNull(at + length)?.isLetterOrDigit() != true
 
 /** Lower case, one space between words and plain punctuation, with where each character came from. */

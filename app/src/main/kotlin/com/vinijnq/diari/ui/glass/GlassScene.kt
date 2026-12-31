@@ -73,7 +73,7 @@ internal fun GlassScene(
         ) {
             if (onBack != null) GlassButton(backdrop, DiariGlassGlyph.Back, "Voltar", onBack)
             Spacer(Modifier.weight(1f))
-            actions(backdrop)
+            Row(horizontalArrangement = Arrangement.spacedBy(GlassRhythm.gap)) { actions(backdrop) }
         }
         if (bottom != null) GlassBar { bottom(backdrop) }
     }
