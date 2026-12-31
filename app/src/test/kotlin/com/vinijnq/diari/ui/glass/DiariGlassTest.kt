@@ -25,14 +25,37 @@ class DiariGlassTest {
         }
     }
 
-    @Test fun `paper tint supports readable control ink on contrasting backdrops`() {
+    @Test fun `frosted tint supports readable ink even on contrasting source`() {
         for (dark in listOf(false, true)) {
             val colors = diariColors(dark)
-            val tint = colors.glassSurface.copy(alpha = glassTintAlpha(dark))
+            val tint = colors.glassSurface.copy(alpha = glassTintAlpha(dark, GlassRenderer.Frosted))
             val adverse = if (dark) Color.White else Color.Black
-            // Conservative tint-only comparison, independent of Haze's blur and tone curves.
             assertTrue(contrast(colors.glassContent, tint.compositeOver(adverse)) >= 4.5)
             assertTrue(contrast(colors.glassContent, colors.glassSurface) >= 4.5)
+        }
+    }
+
+    @Test fun `clear lens trades opacity for bounded optical tone at the extreme backdrop values`() {
+        for (dark in listOf(false, true)) {
+            val colors = diariColors(dark)
+            // Independent approximation of Haze's pinned AGSL applyColorGrading: neutral white/
+            // black endpoint, color grading, thin tint, then even the worst ambient lift in dark.
+            // Actual color-managed pixels and the narrow bright rim still need device validation.
+            val endpoint = if (dark) 1f else 0f
+            val target = if (dark) 0f else 1f
+            val amount = kotlin.math.abs(glassWhitePoint(dark))
+            val white = endpoint * (1f - amount) + target * amount
+            val graded = ((white - 0.5f) * (1f + glassToneContrast(dark)) + 0.5f).coerceIn(0f, 1f)
+            val tint = colors.glassSurface.copy(alpha = glassTintAlpha(dark))
+            val mixed = tint.compositeOver(Color(graded, graded, graded))
+            val maxAmbient = if (dark) 1f + glassAmbientResponse() else 1f
+            val lit = Color(
+                (mixed.red * maxAmbient).coerceAtMost(1f),
+                (mixed.green * maxAmbient).coerceAtMost(1f),
+                (mixed.blue * maxAmbient).coerceAtMost(1f),
+            )
+            assertTrue(contrast(colors.glassContent, lit) >= 4.5)
+            assertTrue(glassTintAlpha(dark) < 0.30f)
         }
     }
 

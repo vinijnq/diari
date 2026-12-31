@@ -10,7 +10,9 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -20,7 +22,13 @@ import androidx.compose.ui.text.input.KeyboardType
 
 /** One line to type on, with nothing around it. [hint] waits there until the first letter. */
 @Composable
-fun Field(state: TextFieldState, hint: String, style: TextStyle, modifier: Modifier = Modifier) {
+fun Field(
+    state: TextFieldState,
+    hint: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    hintColor: Color = Color.Unspecified,
+) {
     val colors = DiariTheme.colors
     BasicTextField(
         state = state,
@@ -33,7 +41,7 @@ fun Field(state: TextFieldState, hint: String, style: TextStyle, modifier: Modif
             imeAction = ImeAction.Search,
         ),
         cursorBrush = SolidColor(colors.text),
-        decorator = { inner -> Hinted(state, hint, style, inner) },
+        decorator = { inner -> Hinted(state, hint, style, inner, hintColor) },
     )
 }
 
@@ -57,10 +65,20 @@ fun SecretField(state: TextFieldState, hint: String, style: TextStyle, onDone: (
 }
 
 @Composable
-private fun Hinted(state: TextFieldState, hint: String, style: TextStyle, inner: @Composable () -> Unit) {
+private fun Hinted(
+    state: TextFieldState,
+    hint: String,
+    style: TextStyle,
+    inner: @Composable () -> Unit,
+    hintColor: Color = Color.Unspecified,
+) {
     Box(Modifier.fillMaxWidth()) {
         if (state.text.isEmpty()) {
-            BasicText(hint, style = style.copy(color = DiariTheme.colors.soft), maxLines = 1)
+            BasicText(
+                hint,
+                style = style.copy(color = if (hintColor.isSpecified) hintColor else DiariTheme.colors.soft),
+                maxLines = 1,
+            )
         }
         inner()
     }
