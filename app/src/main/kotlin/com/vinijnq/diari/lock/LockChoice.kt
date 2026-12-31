@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,14 +36,14 @@ fun LockChoice(lock: Lock, ask: (title: String, onYes: () -> Unit) -> Unit) {
                 if (!impossible) ask(if (turnOn) "Ligar a digital" else "Desligar a digital") { lock.turn(turnOn) }
             },
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("Abrir com a digital", Modifier.weight(1f))
+        Row(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label("Bloqueio do diário", Modifier.weight(1f))
             Toggle(lock.isOn)
         }
         Explained(
-            if (impossible) "Teu celular tá sem senha. Põe uma nos ajustes dele e volta aqui."
-            else "A senha do celular também abre. Pede de novo depois de 30 segundos fora do app. Ligada, não dá pra tirar print do diário.",
-            Modifier.padding(top = 4.dp, end = 58.dp),
+            if (impossible) "Configura uma senha no celular primeiro."
+            else "Digital ou senha. Bloqueia após 30 s fora do app e impede capturas.",
+            Modifier.padding(top = 2.dp),
         )
     }
 }

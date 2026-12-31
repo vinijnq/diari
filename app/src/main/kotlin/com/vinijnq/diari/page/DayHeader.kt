@@ -1,10 +1,11 @@
 package com.vinijnq.diari.page
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
@@ -13,7 +14,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -28,7 +29,8 @@ import com.vinijnq.diari.ui.weekday
 import com.vinijnq.diari.voice.DictateButton
 import java.time.LocalDate
 
-/** The day, big, with the weekday and the month sitting on the same line. */
+/** One editorial title, with the weekday under it. The numeric date still travels to the list. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DayHeader(
     date: LocalDate,
@@ -38,44 +40,45 @@ fun DayHeader(
     numberModifier: Modifier = Modifier,
     weekdayModifier: Modifier = Modifier,
     onDictate: (() -> Unit)? = null,
+    inChrome: Boolean = false,
 ) {
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
+    val title = rememberStyle(cuts.day.copy(size = 38, optical = 38), 45.sp).copy(color = colors.text)
+    val weekday = when (date.dayOfWeek.value) {
+        6, 7 -> date.weekday.lowercase()
+        else -> date.weekday.lowercase() + "-feira"
+    }
+    // The date occupies the same place behind the lock and on the unlocked paper.
+    val chromeSpace = if (inChrome) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Row(
-        modifier.fillMaxWidth().pageTop(),
+        modifier.fillMaxWidth().padding(
+            start = Rhythm.margin, end = Rhythm.margin, top = chromeSpace + 24.dp, bottom = 36.dp,
+        ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Column(
             Modifier
                 .weight(1f, fill = false)
                 .tappable("Ver os dias", onOpenDays)
-                .semantics(mergeDescendants = true) { heading() }
-                // The 1 and the 2 start a little inside their own box. This lines them up with the text.
-                .absoluteOffset(x = (-2).dp),
+                .semantics(mergeDescendants = true) { heading() },
         ) {
-            BasicText(
-                date.dayOfMonth.toString(),
-                numberModifier.alignBy(LastBaseline),
-                style = rememberStyle(cuts.day).copy(color = colors.text),
-            )
-            Column(
-                Modifier
-                    .padding(start = 12.dp)
-                    .alignBy(LastBaseline),
-            ) {
-                BasicText(
-                    date.weekday,
-                    weekdayModifier,
-                    style = rememberStyle(cuts.weekday, 21.sp).copy(color = colors.text),
-                )
-                BasicText(
-                    date.monthSeenFrom(today),
-                    style = rememberStyle(cuts.month, 21.sp).copy(color = colors.soft),
-                )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicText(date.dayOfMonth.toString(), numberModifier, style = title)
+                BasicText("de", style = title)
+                BasicText(date.monthSeenFrom(today), style = title)
             }
+            BasicText(
+                weekday,
+                weekdayModifier.padding(top = 4.dp),
+                style = rememberStyle(cuts.body.copy(size = 18, optical = 18), 24.sp).copy(
+                    color = colors.soft,
+                    fontStyle = FontStyle.Italic,
+                ),
+            )
         }
-        if (onDictate != null) DictateButton(onDictate)
+        if (onDictate != null) DictateButton(onTap = onDictate)
     }
 }
 

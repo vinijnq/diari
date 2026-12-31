@@ -40,6 +40,7 @@ fun OpenDayPage(
     onSettings: () -> Unit,
     header: @Composable () -> Unit,
     passage: IntRange? = null,
+    actions: PageActions? = null,
 ) {
     val date = diary.openDate
     // Read without watching it, or every key would compose the page again.
@@ -70,14 +71,17 @@ fun OpenDayPage(
             else -> PageEnd.Open
         },
         onFinish = {
-            diary.finish(true)
-            writing.rest()
-            questions.settle(date, diary.open.text)
-            questions.read()
+            if (!diary.isFinished && !diary.isBlank) {
+                diary.finish(true)
+                writing.rest()
+                questions.settle(date, diary.open.text)
+                questions.read()
+            }
         },
         onTapBelow = { startWriting(diary.open.text.length) },
         scroll = scroll,
         header = header,
+        actions = actions,
         below = {
             if (finished) {
                 Murmur(
@@ -158,6 +162,7 @@ fun PastDayPage(
     scroll: ScrollState,
     header: @Composable () -> Unit,
     passage: IntRange? = null,
+    actions: PageActions? = null,
 ) {
     val still = remember { WritingState() }
     val spots = remember(page) { Snapshot.withoutReadObservation { questions.of(page.date) }.placesIn(page.text).map { Spot(it, page.text) } }
@@ -168,6 +173,7 @@ fun PastDayPage(
         onTapBelow = { open = null },
         scroll = scroll,
         header = header,
+        actions = actions,
     ) {
         MarkedWriting(
             state = still,
@@ -204,7 +210,7 @@ fun PastDayPage(
 @Composable
 private fun SaveWarning() {
     BasicText(
-        "Não consegui salvar o que tu acabou de escrever. Deixa o app aberto e vê se o celular tá sem espaço.",
+        "Não salvei. Deixa o app aberto e confere o espaço.",
         Modifier.padding(start = Rhythm.margin, end = Rhythm.margin, bottom = 20.dp),
         style = rememberStyle(rememberCuts().weekday).copy(color = DiariTheme.colors.text),
     )
