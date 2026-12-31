@@ -105,7 +105,7 @@ fun ModelsScreen(settings: Settings, onBack: (() -> Unit)? = null, onChosen: () 
                 }
                 if (shown.isNotEmpty()) item(key = "legenda") {
                     BasicText(
-                        "US$/1M tokens · entrada/saída · AA",
+                        "US$/1M tokens · entrada/saída · nota AA",
                         Modifier.padding(vertical = 4.dp).semantics {
                             contentDescription = "Preços em dólares por milhão de tokens de entrada e saída. AA é a nota da Artificial Analysis."
                         },
@@ -154,7 +154,7 @@ private fun ModelLine(model: Model, chosen: Boolean, onTap: () -> Unit) {
     val facts = listOfNotNull(
         model.maker,
         model.intelligence?.let { "AA ${Math.round(it)}" },
-        model.context?.let(::tokens),
+        model.context?.let { "Contexto ${tokens(it)}" },
     ).joinToString(" · ")
     val spokenFacts = listOfNotNull(
         model.maker,

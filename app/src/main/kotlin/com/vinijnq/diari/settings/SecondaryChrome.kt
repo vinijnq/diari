@@ -125,6 +125,7 @@ internal fun SecondarySearch(
         Field(
             state, "Procurar", rememberStyle(rememberCuts().listLine.copy(size = 18, optical = 18), 26.sp),
             Modifier.weight(1f).then(fieldModifier).padding(horizontal = 10.dp, vertical = 12.dp),
+            hintColor = DiariTheme.colors.glassContent,
         )
         if (state.text.isNotEmpty()) SecondaryIcon(DiariGlassGlyph.Close, "Limpar busca") { state.clearText() }
     }

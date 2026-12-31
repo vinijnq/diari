@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,8 +25,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,83 +108,60 @@ internal fun PageBottomBar(
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
     val presses = remember { MutableInteractionSource() }
-    val dateLabel = "${actions.date.dayOfMonth} de ${actions.date.monthName.take(3)}."
-    val dateStyle = rememberStyle(cuts.weekday.copy(size = 14, optical = 14)).copy(color = colors.glassContent)
-    val dateSize = rememberTextMeasurer().measure(AnnotatedString(dateLabel), style = dateStyle, maxLines = 1, softWrap = false).size
-    val density = LocalDensity.current
-    BoxWithConstraints(
+    Row(
         modifier
             .fillMaxWidth()
             .height(PageGlassBottom)
             .diariGlass(backdrop, interactionSource = presses)
             .padding(horizontal = 5.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Reserve three 48 dp actions, hairlines, and the calendar cell's padding/icons.
-        // Use the measured label at the actual font scale: never draw a misleading chopped date.
-        val showDate = with(density) {
-            dateSize.width.toDp() + (3 * 48 + 3 + 12 + 20 + 6 + 4 + 13 + 4).dp <= maxWidth &&
-                dateSize.height.toDp() <= 44.dp
+        if (actions.onDictate != null) {
+            // The capsule is the sole glass surface; this button is transparent inside it.
+            DictateButton(onTap = actions.onDictate, interactionSource = presses)
+        } else {
+            PageIcon(DiariGlassGlyph.Microphone, "Ditado disponível no dia aberto", presses, null)
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                if (showDate) Modifier else Modifier.weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (actions.onDictate != null) {
-                    // The capsule is the sole glass surface; this button is transparent inside it.
-                    DictateButton(onTap = actions.onDictate, interactionSource = presses)
-                } else {
-                    PageIcon(DiariGlassGlyph.Microphone, "Ditado disponível no dia aberto", presses, null)
+        PageRule()
+        Row(
+            Modifier.weight(1f)
+                .height(48.dp)
+                .chromeClick("Abrir calendário", presses, actions.onCalendar)
+                .semantics {
+                    contentDescription = "Abrir calendário"
+                    stateDescription = "${actions.date.dayOfMonth} de ${actions.date.monthName} de ${actions.date.year}"
                 }
-            }
-            PageRule()
-            Row(
-                Modifier.weight(1f)
-                    .height(48.dp)
-                    .chromeClick("Abrir calendário", presses, actions.onCalendar)
-                    .semantics {
-                        contentDescription = "Abrir calendário"
-                        // TalkBack reads the complete date even when the capsule shows only the icon.
-                        stateDescription = "${actions.date.dayOfMonth} de ${actions.date.monthName} de ${actions.date.year}"
-                    }
-                    .padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DiariGlassIcon(DiariGlassGlyph.Calendar, Modifier.size(if (showDate) 20.dp else 24.dp))
-                if (showDate) {
-                    Spacer(Modifier.width(6.dp))
-                    BasicText(
-                        dateLabel,
-                        style = dateStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                        softWrap = false,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    DiariGlassIcon(DiariGlassGlyph.ChevronRight, Modifier.size(13.dp).rotate(90f))
-                }
-            }
-            PageRule()
-            Box(if (showDate) Modifier else Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                PageIcon(DiariGlassGlyph.Search, "Procurar no diário", presses, actions.onSearch)
-            }
-            PageRule()
-            Box(if (showDate) Modifier else Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                PageIcon(
-                    glyph = DiariGlassGlyph.Check,
-                    label = when (end) {
-                        PageEnd.Open -> "Terminar o dia"
-                        PageEnd.Empty -> "Escreva algo para terminar o dia"
-                        PageEnd.Closed -> "Dia encerrado"
-                    },
-                    presses = presses,
-                    onTap = onFinish.takeIf { end == PageEnd.Open },
-                    settled = end == PageEnd.Closed,
-                )
-            }
+                .padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DiariGlassIcon(DiariGlassGlyph.Calendar, Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            BasicText(
+                "${actions.date.dayOfMonth} de ${actions.date.monthName.take(3)}.",
+                Modifier.weight(1f, fill = false),
+                style = rememberStyle(cuts.weekday.copy(size = 14, optical = 14)).copy(color = colors.glassContent),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+            Spacer(Modifier.width(4.dp))
+            DiariGlassIcon(DiariGlassGlyph.ChevronRight, Modifier.size(13.dp).rotate(90f))
         }
+        PageRule()
+        PageIcon(DiariGlassGlyph.Search, "Procurar no diário", presses, actions.onSearch)
+        PageRule()
+        PageIcon(
+            glyph = DiariGlassGlyph.Check,
+            label = when (end) {
+                PageEnd.Open -> "Terminar o dia"
+                PageEnd.Empty -> "Escreva algo para terminar o dia"
+                PageEnd.Closed -> "Dia encerrado"
+            },
+            presses = presses,
+            onTap = onFinish.takeIf { end == PageEnd.Open },
+            settled = end == PageEnd.Closed,
+        )
     }
 }
 

@@ -106,6 +106,7 @@ private fun ModelChoice(settings: Settings, onModels: () -> Unit) {
     val value = rememberStyle(rememberCuts().body, 24.sp).copy(color = colors.soft)
     BoxWithConstraints(
         Modifier.fillMaxWidth().tappable("Escolher o modelo", onModels).heightIn(min = 56.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
         val stacked = LocalDensity.current.fontScale > 1.3f || maxWidth < 260.dp
         Row(
