@@ -185,7 +185,7 @@ fun Modifier.diariGlass(
                         refractionProfile = RefractionProfile.Edge(20.dp),
                         refractionHeightFraction = 0.30f,
                         refractionFoldStrength = 0.22f,
-                        refractionDetailIntensity = 0.58f,
+                        refractionDetailIntensity = glassSharpDetailIntensity(),
                     ),
                 )
                 // Apply a bounded tone response before a very thin ink-colored tint. Haze's
@@ -271,6 +271,8 @@ internal fun glassTintAlpha(dark: Boolean, renderer: GlassRenderer = GlassRender
         GlassRenderer.Frosted, GlassRenderer.Opaque -> if (dark) 0.72f else 0.62f
     }
 
-internal fun glassWhitePoint(dark: Boolean): Float = if (dark) -0.67f else 0.54f
+internal fun glassWhitePoint(dark: Boolean): Float = if (dark) -0.75f else 0.54f
 internal fun glassToneContrast(dark: Boolean): Float = if (dark) -0.04f else -0.08f
 internal fun glassAmbientResponse(): Float = 0.24f
+
+internal fun glassSharpDetailIntensity(): Float = 0.58f
