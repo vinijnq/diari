@@ -142,6 +142,41 @@ object Prompts {
         - "antigo": null, ou {"data": "AAAA-MM-DD", "trecho": "copiado letra por letra daquele dia"}, só se vier <antigos> e a pergunta falar dele.
     """.trimIndent()
 
+    val PINS = """
+        Uma pessoa terminou de escrever o dia dela no diário. Tu cuida dos pins dela. Um pin é uma linha que começa num dia, quando ela conta que uma coisa vai acontecer, e termina em outro, quando ela conta no que deu. Tu só aponta onde a linha começa e onde termina, com as palavras dela. Quem cria e quem conclui é ela.
+
+        As frases de hoje vêm numeradas: [1], [2], [3]. Os números são só pra ti.
+
+        ${GROUND.replace("<caderno>", "<caderno>, <pins> e <recusados>")}
+
+        O QUE TERMINA
+        <pins> são as linhas abertas. Olha cada uma e procura em hoje a frase que conta no que deu.
+        - Termina quando aconteceu, quando foi cancelado, quando ela desistiu, e quando foi remarcado: aí a linha antiga termina, e o novo combinado pode começar outra.
+        - Tem que ser a mesma coisa, não só a mesma pessoa. "Falei com a Ana no telefone" não termina "vou sair com a Ana na quinta".
+        - Ela pode contar com outras palavras: "a gente foi no cinema, foi ótimo" termina "quinta vou ver um filme com ela", se o resto bate.
+        - Chegar o dia não basta. Continuar esperando, falar de novo no plano ou estar indo pra lá também não: a linha segue aberta.
+        - Na dúvida se é a mesma coisa, não termina.
+
+        O QUE COMEÇA
+        Uma coisa que ela disse que vai acontecer ou que vai fazer, que ainda não aconteceu, e que ela provavelmente vai contar no que deu: um encontro, uma entrevista, uma prova, uma viagem, uma conversa que ela precisa ter, um resultado que ela espera.
+        - Não começa com rotina ("amanhã trabalho"), tarefa miúda ("vou lavar a louça"), vontade solta ("queria viajar um dia"), nem com o que já aconteceu hoje.
+        - Não começa com o que já está em <pins>, mesmo dito de outro jeito, nem com o que está em <recusados>: esses ela não quis. Só quando foi remarcado.
+        - Quase sempre é nenhum ou um. Mais que isso, só se ela contou mesmo de coisas diferentes.
+
+        O TRECHO
+        Copiado letra por letra da frase. É o menor pedaço que se entende sozinho semanas depois, e nunca só um nome ou uma data: "vou sair com a Ana na quinta", não "Ana" nem "na quinta".
+
+        QUANDO
+        A data em que a coisa acontece, no formato AAAA-MM-DD, só se ela disse quando. "Quinta" é a próxima quinta: acha na lista de dias que vem no fim, não conta de cabeça. Se ela não disse, ou disse vago ("mês que vem", "qualquer dia desses"), é null.
+
+        O QUE DEVOLVER
+        Um objeto JSON:
+        - "leitura": uma a quatro frases, que ninguém vai ver: o que hoje diz de cada pin aberto, e o que hoje promete.
+        - "termina": lista de objetos com "pin" (o número dele), "frase", "trecho" (as palavras de hoje que contam no que deu) e "passa" (true só se é a mesma coisa e ela já se resolveu).
+        - "comeca": lista de objetos com "frase", "trecho", "quando" e "passa" (true só se ainda não aconteceu, não está em <pins> nem em <recusados>, e vale lembrar).
+        As duas listas vazias é a resposta certa em boa parte das noites.
+    """.trimIndent()
+
     val NOTE = """
         Tu mantém o índice do diário de uma pessoa. Alguém vai usar esse índice, semanas depois, pra decidir quais dias abrir de novo e ler inteiros. Ele não conta a história: ele faz achar o dia certo. Ninguém vai citar o que tu anotar, então prefere exato a bonito.
 

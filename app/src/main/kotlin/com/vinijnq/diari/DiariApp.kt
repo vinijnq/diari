@@ -32,13 +32,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.vinijnq.diari.ai.Pin
 import com.vinijnq.diari.ai.Questions
+import com.vinijnq.diari.ai.findQuote
 import com.vinijnq.diari.days.DaysScreen
 import com.vinijnq.diari.diary.Diary
 import com.vinijnq.diari.page.DayHeader
 import com.vinijnq.diari.page.OpenDayPage
 import com.vinijnq.diari.page.PageBar
 import com.vinijnq.diari.page.PastDayPage
+import com.vinijnq.diari.page.PinSheet
 import com.vinijnq.diari.page.WritingState
 import com.vinijnq.diari.page.finishDay
 import com.vinijnq.diari.page.openPauseAfter
@@ -89,6 +92,8 @@ internal fun DiariApp(
     var calendar by rememberSaveable { mutableStateOf(false) }
     // The day opened from the search, and where in it the words are.
     var found by remember { mutableStateOf<Pair<LocalDate, IntRange>?>(null) }
+    // The pin whose sheet is up.
+    var pinned by remember { mutableStateOf<Pin?>(null) }
     // Where the way back from the settings leads.
     var beforeSettings by rememberSaveable { mutableStateOf(Place.Days) }
     val openSettings = {
@@ -166,12 +171,14 @@ internal fun DiariApp(
                             }
                             if (date == today) {
                                 OpenDayPage(
-                                    diary, questions, writing, rememberScrollState(), openSettings, header,
+                                    diary, questions, writing, rememberScrollState(), openSettings, { pinned = it }, header,
                                     onFinish = { finishDay(diary, questions, writing) }, passage = passage,
                                 )
                             } else {
                                 val page = remember(date) { diary.read(date) }
-                                if (page != null) PastDayPage(page, questions, rememberScrollState(), header, passage)
+                                if (page != null) {
+                                    PastDayPage(page, today, questions, rememberScrollState(), { pinned = it }, header, passage)
+                                }
                             }
                         }
                         val onToday = pager.targetPage == days.lastIndex
@@ -216,6 +223,8 @@ internal fun DiariApp(
                         onBack = { place = Place.Pages },
                         calendar = calendar,
                         onCalendar = { calendar = it },
+                        pins = questions.pins.open,
+                        onPin = { pinned = it },
                     )
 
                     Place.Settings -> SettingsScreen(
@@ -227,6 +236,13 @@ internal fun DiariApp(
                         settings, onChosen = { place = Place.Settings }, onBack = { place = Place.Settings },
                     )
                 }
+            }
+        }
+        pinned?.let { pin ->
+            PinSheet(questions.pins, pin, today, onDismiss = { pinned = null }) { date, words ->
+                pinned = null
+                found = diary.read(date)?.text?.let { findQuote(it, words) }?.let { date to it }
+                if (date in days) openDay(date)
             }
         }
         if (dictating == today && canDictate) {

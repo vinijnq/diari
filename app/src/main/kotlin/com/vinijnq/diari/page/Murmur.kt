@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vinijnq.diari.ai.Pin
 import com.vinijnq.diari.ai.Questions
 import com.vinijnq.diari.ai.Trouble
 import com.vinijnq.diari.ui.BigButton
@@ -60,6 +61,7 @@ fun Murmur(
     onShowMarks: () -> Unit,
     onSettings: () -> Unit,
     onCloseMarks: () -> Unit,
+    onPin: (Pin) -> Unit,
 ) = Column {
     val reading = questions.of(date)
     val trouble = questions.trouble?.takeIf { it.first == Questions.Busy.WithTheDay }?.second
@@ -87,6 +89,7 @@ fun Murmur(
             Says.Care -> Care()
         }
     }
+    if (!reading.care) PinLines(questions.pins, date, today = date, onPin)
     if (reading.readFrom != null && !reading.care && questions.busy != Questions.Busy.WithTheDay) {
         StartOver(onAsk = onCloseMarks, onStartOver = questions::startOver)
     }

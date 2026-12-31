@@ -1,39 +1,12 @@
 package com.vinijnq.diari.ai
 
-import com.vinijnq.diari.diary.replaceWith
 import java.io.File
-import java.io.IOException
 import java.time.LocalDate
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
 
-/** One file per day with its marks, questions and answers, away from the text of the day, which it never touches. */
-class ReadingFiles(private val folder: File) {
-
-    fun dates(): List<LocalDate> = folder.list().orEmpty().mapNotNull(::dateOfJson).sorted()
-
-    /** Null when there is none. One that cannot be understood is set aside and not thrown away: it may hold answers. */
-    fun read(date: LocalDate): Reading? {
-        val file = fileOf(date)
-        if (!file.exists()) return null
-        return try {
-            decode(file.readText())
-        } catch (_: JSONException) {
-            file.renameTo(File(folder, "$date.json.ilegivel"))
-            null
-        }
-    }
-
-    @Throws(IOException::class)
-    fun write(date: LocalDate, reading: Reading) = fileOf(date).replaceWith(encode(reading))
-
-    fun delete(date: LocalDate) {
-        folder.listFiles().orEmpty().filter { it.name.startsWith("$date.json") }.forEach(File::delete)
-    }
-
-    private fun fileOf(date: LocalDate) = File(folder, "$date.json")
-
+/** The marks, questions and answers of each day. */
+class ReadingFiles(folder: File) : DayFiles<Reading>(folder, ::encode, ::decode) {
     companion object {
         fun encode(reading: Reading): String = JSONObject()
             .put("diari", 1)

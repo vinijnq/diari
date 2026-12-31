@@ -34,6 +34,10 @@ class Questions(
     private val notebook = Notebook(File(folder, "caderno"))
     private val saver = Saver(writer, files::write)
     private val reader = Reader(mind)
+
+    /** What starts in one day and ends in another. Looked for after the day was read, and only if it is not a day of danger. */
+    val pins = Pins(File(folder, "pins"), diary, reader, scope, writer)
+
     private val readings = ConcurrentHashMap<LocalDate, MutableState<Reading>>()
 
     private var job: Job? = null
@@ -52,7 +56,7 @@ class Questions(
     var trouble: Pair<Busy, Trouble.Kind>? by mutableStateOf(null)
         private set
 
-    val saveFailed: Boolean get() = saver.failed
+    val saveFailed: Boolean get() = saver.failed || pins.saveFailed
 
     fun of(date: LocalDate): Reading = stateOf(date).value
 
@@ -83,7 +87,16 @@ class Questions(
                 care = read.care,
             ))
             updateNotebook(page.date)
+            if (!read.care) pins.look()
         }
+    }
+
+    /** What was left to do when the app was closed or the network was gone. A day that was not read as it is now waits for that. */
+    private fun lookForPins() {
+        val page = diary.open
+        val reading = of(page.date)
+        if (busy == Busy.WithTheDay || reading.care || reading.readFrom?.let(page.text::isAboutTheSameAs) != true) return
+        pins.look()
     }
 
     /** Throws away what was asked about the open day and what he answered, for good, and reads it again as it is. */
@@ -102,11 +115,13 @@ class Questions(
     fun resume() {
         val now = trouble?.second
         if (now == null || now in setOf(Trouble.Kind.Offline, Trouble.Kind.Busy, Trouble.Kind.NotSetUp)) read()
+        lookForPins()
     }
 
     /** He is writing again: whatever is being thought is about a page that will change. */
     fun stop() {
         job?.cancel()
+        pins.stop()
         busy = null
         trouble = null
     }
@@ -144,7 +159,7 @@ class Questions(
     }
 
     /**
-     * Forgets everything about a day that is being deleted: its questions, its note, and what other days quote of it.
+     * Forgets everything about a day that is being deleted: its questions, its note, its pins, and what other days quote of it.
      *
      * Any thinking stops first, so nothing about that day can be written after this.
      */
@@ -157,6 +172,7 @@ class Questions(
             files.delete(date)
             notebook.delete(date)
         }
+        pins.forget(date)
         for (other in files.dates()) {
             if (other == date) continue
             val reading = of(other)
@@ -164,9 +180,13 @@ class Questions(
             keep(other, reading.without(date))
         }
         if (wasReading && date != diary.open.date) read()
+        lookForPins()
     }
 
-    fun flush() = saver.flush()
+    fun flush() {
+        saver.flush()
+        pins.flush()
+    }
 
     private fun keep(date: LocalDate, reading: Reading) {
         stateOf(date).value = reading

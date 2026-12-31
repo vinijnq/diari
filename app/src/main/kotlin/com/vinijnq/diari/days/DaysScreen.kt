@@ -41,7 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinijnq.diari.Travel
+import com.vinijnq.diari.ai.Pin
 import com.vinijnq.diari.diary.Page
+import com.vinijnq.diari.page.OpenPinLine
 import com.vinijnq.diari.settings.Explained
 import com.vinijnq.diari.ui.BigButton
 import com.vinijnq.diari.ui.Choices
@@ -83,9 +85,9 @@ fun DaysScreen(
     onBack: () -> Unit,
     calendar: Boolean,
     onCalendar: (Boolean) -> Unit,
+    pins: List<Pin> = emptyList(),
+    onPin: (Pin) -> Unit = {},
 ) {
-    val colors = DiariTheme.colors
-    val cuts = rememberCuts()
     val months = remember(days) { days.sortedDescending().groupBy { YearMonth.from(it) } }
     val typed = search.text.toString()
     val searching = typed.trim().length >= Shelf.MIN
@@ -150,13 +152,13 @@ fun DaysScreen(
             }
             else -> Days(list, room) {
                 item(key = "titulo") { SceneTitle("Diário", Modifier.column()) }
+                if (pins.isNotEmpty()) item(key = "pins") { Heading("Em aberto", Modifier.animateItem()) }
+                items(pins, key = { it.id }) { pin ->
+                    OpenPinLine(pin, today, Modifier.animateItem().column(), lead = NUMBER) { onPin(pin) }
+                }
                 months.forEach { (month, monthDays) ->
                     item(key = month.toString()) {
-                        BasicText(
-                            month.atDay(1).monthSeenFrom(today).replaceFirstChar { it.uppercaseChar() },
-                            Modifier.animateItem().column().padding(top = 26.dp, bottom = 6.dp).semantics { heading() },
-                            style = rememberStyle(cuts.month, 22.sp).copy(color = colors.soft),
-                        )
+                        Heading(month.atDay(1).monthSeenFrom(today).replaceFirstChar { it.uppercaseChar() }, Modifier.animateItem())
                     }
                     items(monthDays, key = { it.toEpochDay() }) { line(it, Modifier.animateItem().column()) }
                 }
@@ -166,6 +168,16 @@ fun DaysScreen(
 
     leaving?.let { date -> EraseSheet(date, onDismiss = { leaving = null }) { onDelete(date).also { if (it) { leaving = null; deletions++ } } } }
 }
+
+@Composable
+private fun Heading(words: String, modifier: Modifier) = BasicText(
+    words,
+    modifier.column().padding(top = 26.dp, bottom = 6.dp).semantics { heading() },
+    style = rememberStyle(rememberCuts().month, 22.sp).copy(color = DiariTheme.colors.soft),
+)
+
+/** How wide the column of the day numbers is. */
+private val NUMBER = 50.dp
 
 @Composable
 private fun Days(state: LazyListState, room: PaddingValues, content: LazyListScope.() -> Unit) = LazyColumn(
@@ -182,7 +194,7 @@ private fun EraseSheet(date: LocalDate, onDismiss: () -> Unit, onErase: () -> Bo
     GlassSheet("Apagar um dia", onDismiss) {
         SheetWords(
             "Apagar ${date.dayOfMonth} de ${date.monthName}?",
-            if (failed) "Não consegui apagar. Tenta de novo." else "O texto, as perguntas e as respostas não voltam.",
+            if (failed) "Não consegui apagar. Tenta de novo." else "O texto, as perguntas, as respostas e os pins não voltam.",
         )
         Choices { part ->
             BigButton("Deixar", part(1f), Tone.Quiet, onDismiss)
@@ -244,7 +256,7 @@ private fun DateRow(
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
     Row(modifier) {
-        Box(Modifier.widthIn(min = 50.dp).alignBy(FirstBaseline)) {
+        Box(Modifier.widthIn(min = NUMBER).alignBy(FirstBaseline)) {
             BasicText(date.dayOfMonth.toString(), number, style = rememberStyle(cuts.listDay).copy(color = colors.text))
         }
         Column(Modifier.weight(1f).alignBy(FirstBaseline)) {

@@ -95,6 +95,29 @@ class Reader(private val mind: Mind) {
         }.toMap()
     }
 
+    class Pinned(val starts: List<Pin>, val ends: List<Ending>)
+
+    /** What he wrote today that starts a pin or ends one of [open]. [refused] are words he did not want to pin. */
+    suspend fun pins(today: DayText, open: List<OpenPin>, refused: List<String>): Pinned {
+        val found = mind.think(Ask("pins", Prompts.PINS, pinsRequest(today, open, refused), Schemas.PINS, Effort.Medium))
+        val sentences = sentencesOf(today.text)
+        fun quote(json: JSONObject): String? {
+            val words = wordsOf(json, today.text, sentences) ?: return null
+            // A piece this small says nothing days later.
+            val whole = if (words.last - words.first < SMALL_QUOTE) thoughtAround(today.text, words) else words
+            return today.text.substring(whole)
+        }
+        val ends = found.optJSONArray("termina")?.objects().orEmpty().filter { it.optBoolean("passa", true) }.mapNotNull { json ->
+            val pin = json.number("pin")?.let { open.getOrNull(it - 1) }?.pin ?: return@mapNotNull null
+            quote(json)?.let { Ending(pin.id, it) }
+        }.distinctBy { it.pin }
+        val starts = found.optJSONArray("comeca")?.objects().orEmpty().filter { it.optBoolean("passa", true) }.mapNotNull { json ->
+            val due = dateOf(json.text("quando"))?.takeIf { it >= today.date && it <= today.date.plusYears(2) }
+            quote(json)?.let { Pin(UUID.randomUUID().toString(), today.date, it, due) }
+        }.distinctBy { it.quote }.take(MOST_NEW_PINS)
+        return Pinned(starts, ends)
+    }
+
     private data class Draft(
         val range: IntRange,
         /** Where the answer goes. */
@@ -108,12 +131,7 @@ class Reader(private val mind: Mind) {
         if (!json.optBoolean("passa", true)) return null
         val text = today.text
         val numbered = json.number("frase")?.let { sentences.getOrNull(it - 1) }
-        val quoted = json.text("trecho")
-        // Small models get a number or a letter wrong. The words in the sentence they named, then anywhere, then all of it.
-        val words = quoted?.let { quote ->
-            numbered?.let { findQuote(text.substring(it.range), quote)?.let { at -> at.first + it.range.first..at.last + it.range.first } }
-                ?: findQuote(text, quote)
-        } ?: numbered?.range ?: return null
+        val words = wordsOf(json, text, sentences) ?: return null
         val range = thoughtAround(text, words)
         val seam = seamFor(text, sentences, range, json.number("depois_da")) ?: return null
         val support = json.number("apoio")?.let { sentences.getOrNull(it - 1) }?.takeIf { it != numbered }
@@ -125,6 +143,15 @@ class Reader(private val mind: Mind) {
         if (unsure && support == null && ASKS_WHY.containsMatchIn(question)) return null
         val old = json.optJSONObject("antigo")?.let { checkOld(it, past) ?: return null }
         return Draft(range, seam, question, old)
+    }
+
+    /** Small models get a number or a letter wrong. The words in the sentence they named, then anywhere, then all of it. */
+    private fun wordsOf(json: JSONObject, text: String, sentences: List<Sentence>): IntRange? {
+        val numbered = json.number("frase")?.let { sentences.getOrNull(it - 1) }
+        return json.text("trecho")?.let { quote ->
+            numbered?.let { findQuote(text.substring(it.range), quote)?.let { at -> at.first + it.range.first..at.last + it.range.first } }
+                ?: findQuote(text, quote)
+        } ?: numbered?.range
     }
 
     /** After the sentence that was asked for, if it is in the same paragraph and not before the mark. If not, right after the mark. */
@@ -146,6 +173,11 @@ class Reader(private val mind: Mind) {
     companion object {
         private const val MOST_OLD_DAYS = 4
         private const val NOTEBOOK_LOOK = 160_000
+        private const val MOST_NEW_PINS = 3
+        private const val SMALL_QUOTE = 12
+
+        /** How many days ahead go written out, so that "quinta" is looked up and not counted. */
+        private const val DAYS_AHEAD = 14L
 
         /** Null for something that is not one short question to show on a page, and for the ones that fit any diary. */
         private fun String.asQuestion(): String? {
@@ -213,6 +245,27 @@ class Reader(private val mind: Mind) {
                 if (day.answers.isNotEmpty()) append(answered(day))
             }
             append("Dias pra anotar: ").append(days.joinToString { it.date.toString() }).append(".")
+        }
+
+        private fun pinsRequest(today: DayText, open: List<OpenPin>, refused: List<String>) = buildString {
+            if (open.isNotEmpty()) {
+                append("<pins>\n")
+                open.forEachIndexed { i, (pin, around) ->
+                    append("pin ").append(i + 1).append(", de ").append(pin.date.said())
+                    pin.due?.let { append(", pra ").append(it.said()) }
+                    append(": ").append(pin.quote.tame()).append('\n')
+                    if (around != pin.quote) append("no meio de: ").append(around.tame()).append('\n')
+                }
+                append("</pins>\n\n")
+            }
+            if (refused.isNotEmpty()) {
+                append("<recusados>\n")
+                refused.forEach { append("- ").append(it.tame()).append('\n') }
+                append("</recusados>\n\n")
+            }
+            numbered(today)
+            append("Hoje é ").append(today.date.said()).append(". Depois vem: ")
+            append((1..DAYS_AHEAD).joinToString("; ") { today.date.plusDays(it).said() }).append('.')
         }
 
         private fun StringBuilder.old(past: List<DayText>) {
@@ -302,6 +355,11 @@ internal object Schemas {
     )
     val DEEPER = thing(
         "leitura" to text, "risco" to type("boolean"), "resposta" to orNull(text), "pergunta" to orNull(text), "antigo" to old,
+    )
+    val PINS = thing(
+        "leitura" to text,
+        "termina" to list(thing("pin" to number, "frase" to number, "trecho" to text, "passa" to type("boolean"))),
+        "comeca" to list(thing("frase" to number, "trecho" to text, "quando" to orNull(text), "passa" to type("boolean"))),
     )
     val CHOOSE = thing("leitura" to text, "dias" to list(thing("data" to text, "porque" to text)))
     val NOTE = thing(

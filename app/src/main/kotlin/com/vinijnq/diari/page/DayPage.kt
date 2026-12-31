@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.vinijnq.diari.ai.Pin
 import com.vinijnq.diari.ai.Questions
 import com.vinijnq.diari.ai.placesIn
 import com.vinijnq.diari.diary.Diary
@@ -38,6 +39,7 @@ fun OpenDayPage(
     writing: WritingState,
     scroll: ScrollState,
     onSettings: () -> Unit,
+    onPin: (Pin) -> Unit,
     header: @Composable () -> Unit,
     onFinish: () -> Unit,
     passage: IntRange? = null,
@@ -83,6 +85,7 @@ fun OpenDayPage(
                     onShowMarks = { scope.launch { scroll.animateScrollTo((lowestMark - 200).toInt().coerceAtLeast(0)) } },
                     onSettings = onSettings,
                     onCloseMarks = { open = null },
+                    onPin = onPin,
                 )
             }
         },
@@ -155,12 +158,14 @@ fun WritingState.openPauseAfter(diary: Diary) {
     if (diary.isAfterPause()) openPauseAtEnd()
 }
 
-/** A day that is over. It can be read, with what was asked and answered, and nothing else. */
+/** A day that is over. It can be read, with what was asked and answered, and its pins still lead to their other end. */
 @Composable
 fun PastDayPage(
     page: Page,
+    today: LocalDate,
     questions: Questions,
     scroll: ScrollState,
+    onPin: (Pin) -> Unit,
     header: @Composable () -> Unit,
     passage: IntRange? = null,
 ) {
@@ -173,6 +178,7 @@ fun PastDayPage(
         onTapBelow = { open = null },
         scroll = scroll,
         header = header,
+        below = { if (!questions.of(page.date).care) PinLines(questions.pins, page.date, today, onPin) },
     ) {
         MarkedWriting(
             state = still,

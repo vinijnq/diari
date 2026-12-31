@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.vinijnq.diari.ui.DiariTheme
 
 enum class DiariGlassGlyph {
-    Back, Search, Settings, Close, Microphone, Check, ChevronLeft, ChevronRight, Calendar, List, Lock, Redo, Stop,
+    Back, Search, Settings, Close, Microphone, Check, ChevronLeft, ChevronRight, Calendar, List, Lock, Redo, Stop, Pin,
 }
 
 /**
@@ -135,6 +135,11 @@ private fun DrawScope.drawGlyph(glyph: DiariGlassGlyph, color: Color, direction:
                 topLeft = Offset(5.2f, 5.2f), size = Size(13.6f, 13.6f), style = ink,
             )
             path(19.2f, 5.4f, 18.5f, 9.9f, 14f, 9.3f)
+        }
+        DiariGlassGlyph.Pin -> {
+            line(8f, 4f, 16f, 4f)
+            path(9.6f, 4f, 9.6f, 9.6f, 6.6f, 14f, 17.4f, 14f, 14.4f, 9.6f, 14.4f, 4f)
+            line(12f, 14f, 12f, 20.4f)
         }
         DiariGlassGlyph.Stop -> drawRoundRect(
             color, topLeft = Offset(6.2f, 6.2f), size = Size(11.6f, 11.6f),

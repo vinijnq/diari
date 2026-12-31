@@ -29,7 +29,7 @@ A assinatura vem do secret `SIGNING_KEY`. Essa chave nunca pode mudar: com outra
 - `days/`: a lista de dias, a busca e o apagar.
 - `settings/`: os ajustes, a chave e os modelos do OpenRouter.
 - `lock/`: abrir com a digital ou a senha do celular.
-- `ai/`: a IA. `Prompts.kt` é o que ela lê antes de cada passo, `Reader.kt` confere o que ela responde, `Questions.kt` decide quando chamar e guarda tudo.
+- `ai/`: a IA. `Prompts.kt` é o que ela lê antes de cada passo, `Reader.kt` confere o que ela responde, `Questions.kt` decide quando chamar e guarda tudo, e `Pins.kt` cuida do que começa num dia e termina em outro.
 - `voice/`: o ditado em português, direto no celular.
 - `ui/`: o nosso próprio kit de UI, com as cores e a Literata.
 - `ui/glass/`: o vidro, os botões que flutuam e os painéis. As regras dele estão em [docs/liquid-glass.md](docs/liquid-glass.md).
@@ -43,7 +43,16 @@ No celular, sem cópia em outro lugar: apagar o app apaga o diário. Tudo em `fi
 
 - `dias/`: o texto, salvo a cada tecla. A IA nunca escreve aqui.
 - `perguntas/`: as marcas, as perguntas e as respostas.
+- `pins/`: o que começa e o que termina em cada dia, e o que tu escolheu.
 - `caderno/`: o que a IA anota de cada dia, só pra achar ele de novo depois. Pode apagar a pasta: ela refaz.
+
+## Pins
+
+No dia 2 tu escreve que vai sair com alguém no dia 4. Quando tu termina o dia, a IA oferece um pin. No dia 4 tu conta como foi, e ela oferece concluir. Ela só oferece: nada começa nem termina sem o teu toque, e o que aparece é sempre um trecho teu, copiado da página.
+
+Os pins abertos ficam no topo da lista de dias. Tocar num deles mostra as duas pontas, e dá pra concluir na mão, reabrir ou tirar. O que tu recusar não é oferecido de novo por 30 dias. Apagar o dia que concluiu um pin reabre ele, e apagar o dia onde ele começou leva ele junto.
+
+Só um dia terminado é lido. Num dia com sinal de perigo, ela não oferece nada.
 
 ## Ditado
 
@@ -61,6 +70,8 @@ Só o texto que tu confirmar entra no diário e segue as regras normais dele.
 Nada, até ter uma chave do OpenRouter e um modelo na config. Depois, só em dois momentos: ao terminar o dia e ao tocar em "Mais fundo".
 
 Vai o dia de hoje. Com poucas semanas de diário, vão também os dias antigos inteiros. Depois disso vão as anotações do caderno, e inteiros só os dias que ela escolher, no máximo quatro.
+
+Ao terminar o dia sai mais um pedido, o dos pins. Vai o dia de hoje, cada pin aberto com o parágrafo de onde ele saiu, e os trechos que tu recusou nos últimos 30 dias.
 
 Todo pedido proíbe provedor que coleta ou treina com o texto. Primeiro procura um que não guarda nada (`zdr`). Se o modelo não tem nenhum, aceita um que diz não coletar. Se nem isso, não manda.
 
