@@ -86,6 +86,7 @@ fun OpenDayPage(
                     unanswered = if (marksAreAbove) spots.count { true !in it.answered } else 0,
                     onShowMarks = { scope.launch { scroll.animateScrollTo((lowestMark - 200).toInt().coerceAtLeast(0)) } },
                     onSettings = onSettings,
+                    onCloseMarks = { open = null },
                 )
             }
         },

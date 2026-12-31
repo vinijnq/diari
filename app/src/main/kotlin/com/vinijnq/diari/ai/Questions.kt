@@ -86,6 +86,18 @@ class Questions(
         }
     }
 
+    /** Throws away what was asked about the open day and what he answered, for good, and reads it again as it is. */
+    fun startOver() {
+        val date = diary.open.date
+        if (!diary.open.finished) return
+        stop()
+        notes?.cancel()
+        keep(date, Reading())
+        // The note was also made from the answers. The new reading makes another one.
+        writer.execute { notebook.delete(date) }
+        read()
+    }
+
     /** Coming back to the app tries again what the network stopped. What needs him, like a new key, waits for him. */
     fun resume() {
         val now = trouble?.second

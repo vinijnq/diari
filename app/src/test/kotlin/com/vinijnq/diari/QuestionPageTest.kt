@@ -195,5 +195,43 @@ class QuestionPageTest {
         assertEquals(3, answers().size)
     }
 
+    @Test
+    fun `starting over erases questions and answers, keeps the page and asks again`() {
+        type(written)
+        finish()
+        rule.waitUntil(5_000) { app.questions.of(app.diary.open.date).marks.size == 2 }
+        val old = app.questions.of(app.diary.open.date).marks.map { it.id }
+        tap("caminho mais longo")
+        type("Uma rua de pedra.")
+        rule.waitForIdle()
+        shot("ia-refazer")
+
+        rule.onNodeWithText("Refazer as perguntas").performClick()
+        rule.waitForIdle()
+        shot("ia-refazer-certeza")
+        rule.onNodeWithText("Deixar").performClick()
+        assertEquals(listOf("Uma rua de pedra.", ""), answers())
+
+        // Without a network the day is empty of questions and says so.
+        val works = app.mind
+        app.mind = Mind { throw Trouble(Trouble.Kind.Offline) }
+        rule.onNodeWithText("Refazer as perguntas").performClick()
+        rule.onNodeWithText("Apagar e refazer").performClick()
+        waitFor("tentar de novo")
+        assertEquals(emptyList<String>(), answers())
+        assertParted(false)
+
+        val asked = mutableListOf<String>()
+        app.mind = Mind { ask -> asked += ask.user; works.think(ask) }
+        rule.onNodeWithText("tentar de novo", substring = true).performClick()
+        rule.waitUntil(5_000) { answers().size == 2 }
+        rule.waitForIdle()
+        assertEquals(listOf("", ""), answers())
+        assertTrue(app.questions.of(app.diary.open.date).marks.none { it.id in old })
+        assertFalse(asked.any { "rua de pedra" in it })
+        assertParted(false)
+        assertTrue(app.diary.open.finished)
+    }
+
     private fun answers() = app.questions.of(app.diary.open.date).marks.flatMap { it.turns }.map { it.answer }
 }
