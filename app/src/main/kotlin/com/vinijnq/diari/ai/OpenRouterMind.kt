@@ -20,7 +20,7 @@ import org.json.JSONObject
 /** One thing asked of a model. The answer always is a JSON object that follows [schema]. */
 class Ask(val name: String, val system: String, val user: String, val schema: JSONObject, val effort: Effort)
 
-enum class Effort(val word: String, val room: Int) { High("high", 20_000), Medium("medium", 10_000), Low("low", 6_000) }
+enum class Effort(val word: String, val room: Int) { High("high", 32_000), Medium("medium", 10_000), Low("low", 6_000) }
 
 /** Whatever answers an [Ask]. */
 fun interface Mind {

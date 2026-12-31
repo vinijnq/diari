@@ -72,11 +72,10 @@ class Questions(
             val now = of(page.date)
             // What he answered stays. The rest of the old marks give their place to the new ones.
             val answered = now.marks.filter(Mark::isAnswered)
-            val taken = Reading(answered).placesIn(page.text).map { it.range }
-            val fresh = read.marks.filter { mark ->
-                val end = mark.start + mark.quote.length - 1
-                taken.none { it.first <= end && mark.start <= it.last }
-            }
+            val taken = Reading(answered).placesIn(page.text)
+            val fresh = Reading(read.marks).placesIn(page.text).filter { new ->
+                taken.none { it.seam == new.seam || it.range.first <= new.range.last && new.range.first <= it.range.last }
+            }.map { it.mark }
             keep(page.date, now.copy(
                 marks = answered + fresh,
                 readFrom = page.text.letters(),
@@ -115,8 +114,9 @@ class Questions(
         if (on.done || on.turns.last().answer.isBlank() || busy != null) return
         ask(Busy.With(mark)) {
             val today = dayOf(date) ?: return@ask
-            val past = withContext(Dispatchers.IO) { of(date).past.mapNotNull(::dayOnDisk) }
-            val next = reader.deeper(today, on, past)
+            // Only the older days that this spot already talks about.
+            val past = withContext(Dispatchers.IO) { on.turns.mapNotNull { it.from }.distinct().mapNotNull(::dayOnDisk) }
+            val next = reader.deeper(today, of(date), on, past)
             val now = of(date)
             keep(date, now.copy(care = now.care || next.care).change(mark) {
                 if (next.turn == null) it.copy(done = true) else it.copy(turns = it.turns + next.turn)
@@ -127,8 +127,7 @@ class Questions(
     /** Puts the marks where their words are now, after he wrote more. */
     fun settle(date: LocalDate, text: String) {
         val reading = of(date)
-        val places = reading.placesIn(text)
-        val marks = places.map { it.mark.copy(start = it.range.first) }
+        val marks = reading.placesIn(text).map { it.settledIn(text) }
         if (marks != reading.marks) keep(date, reading.copy(marks = marks))
     }
 

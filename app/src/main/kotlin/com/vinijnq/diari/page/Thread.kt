@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
 /**
  * What a mark opens: each question with its answer under it, and at the end a way to go deeper.
  *
- * Closed, only the answers are left, as more paragraphs of the page. [write] is null on a day that is over.
+ * Closed, only the answers are left, and they are paragraphs of the page like any other. [write] is null on a day that is over.
  */
 @Composable
 fun QuestionThread(
@@ -122,7 +122,7 @@ fun QuestionThread(
             y += words.coerceAtLeast(0f) * stays
         }
         at[boxes.lastIndex] = y
-        y += boxes.last().height * asked + paragraph * kept * (1f - asked).coerceAtLeast(0f)
+        y += boxes.last().height * asked
         layout(constraints.maxWidth, y.roundToInt()) {
             boxes.forEachIndexed { i, box ->
                 val turn = i / 2

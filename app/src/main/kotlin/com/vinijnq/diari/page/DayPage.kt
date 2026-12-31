@@ -136,7 +136,7 @@ private fun rememberSpots(questions: Questions, date: LocalDate, shown: Boolean,
     val last = remember(date) { arrayOf(emptyList<Spot>()) }
     return remember(date, shown) {
         val page = Snapshot.withoutReadObservation(text)
-        if (shown) derivedStateOf { questions.of(date).placesIn(page).map(::Spot).also { last[0] = it } } else mutableStateOf(last[0])
+        if (shown) derivedStateOf { questions.of(date).placesIn(page).map { Spot(it, page) }.also { last[0] = it } } else mutableStateOf(last[0])
     }
 }
 
@@ -159,7 +159,7 @@ fun PastDayPage(
     passage: IntRange? = null,
 ) {
     val still = remember { WritingState() }
-    val spots = remember(page) { Snapshot.withoutReadObservation { questions.of(page.date) }.placesIn(page.text).map(::Spot) }
+    val spots = remember(page) { Snapshot.withoutReadObservation { questions.of(page.date) }.placesIn(page.text).map { Spot(it, page.text) } }
     var open by rememberSaveable(page.date) { mutableStateOf<String?>(null) }
     PageFrame(
         end = PageEnd.Closed,
