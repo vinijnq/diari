@@ -72,7 +72,7 @@ internal fun SecondaryScene(
         Column(
             Modifier.onSizeChanged { headerHeight = it.height }
                 .widthIn(max = Rhythm.column).fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = status + 10.dp, bottom = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = status + 10.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) { header(source) }
     }
@@ -89,13 +89,13 @@ internal fun SecondaryBar(
     val cuts = rememberCuts()
     Row(
         Modifier.fillMaxWidth().diariGlass(backdrop, RoundedCornerShape(30.dp))
-            .heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 4.dp),
+            .heightIn(min = 52.dp).padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) SecondaryIcon(DiariGlassGlyph.Back, "Voltar", onBack)
         BasicText(
             title, Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp).semantics { heading() },
-            style = rememberStyle(cuts.weekday.copy(size = 20, optical = 20), 27.sp).copy(color = colors.glassContent),
+            style = rememberStyle(cuts.weekday.copy(size = 19, optical = 19, weight = cuts.day.weight), 26.sp).copy(color = colors.glassContent),
             overflow = TextOverflow.Ellipsis,
         )
         actions()
@@ -118,13 +118,14 @@ internal fun SecondarySearch(
 ) {
     Row(
         Modifier.fillMaxWidth().diariGlass(backdrop, RoundedCornerShape(28.dp))
-            .heightIn(min = 54.dp).padding(start = 16.dp, end = 4.dp),
+            .heightIn(min = 50.dp).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DiariGlassIcon(DiariGlassGlyph.Search, Modifier.size(20.dp), color = DiariTheme.colors.soft)
+        DiariGlassIcon(DiariGlassGlyph.Search, Modifier.size(20.dp), color = DiariTheme.colors.glassContent)
         Field(
             state, "Procurar", rememberStyle(rememberCuts().listLine.copy(size = 18, optical = 18), 26.sp),
             Modifier.weight(1f).then(fieldModifier).padding(horizontal = 10.dp, vertical = 12.dp),
+            hintColor = DiariTheme.colors.glassContent,
         )
         if (state.text.isNotEmpty()) SecondaryIcon(DiariGlassGlyph.Close, "Limpar busca") { state.clearText() }
     }

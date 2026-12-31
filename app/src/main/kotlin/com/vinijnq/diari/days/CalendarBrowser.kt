@@ -122,12 +122,7 @@ internal fun CalendarBrowser(
                 }
             }
         }
-        Explained(
-            if (entries.isEmpty()) "Não há dias do diário neste mês."
-            else if (entries.size == 1) "1 dia disponível para abrir."
-            else "${entries.size} dias disponíveis para abrir.",
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        if (entries.isEmpty()) Explained("Sem registros neste mês", Modifier.padding(16.dp))
     }
 }
 

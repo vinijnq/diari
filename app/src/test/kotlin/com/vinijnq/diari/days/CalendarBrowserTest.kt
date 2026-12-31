@@ -1,6 +1,9 @@
 package com.vinijnq.diari.days
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import com.vinijnq.diari.MainActivity
 import com.vinijnq.diari.ui.DiariTheme
+import java.io.File
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -37,7 +41,7 @@ class CalendarBrowserTest {
                 val current = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(current.density, fontScale)) {
                     DiariTheme {
-                        Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().background(DiariTheme.colors.background)) {
                             CalendarBrowser(listOf(earlier, yesterday, today), today, today) { selected.add(it) }
                         }
                     }
@@ -47,9 +51,20 @@ class CalendarBrowserTest {
         rule.waitForIdle()
     }
 
+    private fun shot(name: String) {
+        val folder = System.getenv("DIARI_SHOTS") ?: return
+        rule.waitForIdle()
+        val picture = rule.runOnUiThread<Bitmap> {
+            val decor = rule.activity.window.decorView
+            Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888).also { decor.draw(Canvas(it)) }
+        }
+        File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test
     fun `calendar opens only available dates and navigates months`() {
         open()
+        shot("calendario")
         rule.onNodeWithContentDescription("30 de dezembro de 2026, Quarta").performClick()
         assertEquals(listOf(yesterday), selected)
         rule.onNodeWithContentDescription("29 de dezembro de 2026, Terça").assertDoesNotExist()
@@ -64,6 +79,7 @@ class CalendarBrowserTest {
     @Test
     fun `large type uses a readable list without making unavailable dates clickable`() {
         open(fontScale = 2f)
+        shot("calendario-fonte-grande")
         rule.onNodeWithContentDescription("30 de dezembro de 2026, Quarta").assertIsDisplayed()
         rule.onNodeWithContentDescription("30 de dezembro de 2026, Quarta").performClick()
         assertEquals(listOf(yesterday), selected)
