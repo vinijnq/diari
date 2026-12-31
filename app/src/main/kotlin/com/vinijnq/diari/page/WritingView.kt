@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.graphics.text.LineBreaker
 import android.text.Editable
@@ -49,6 +50,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
     /** Called before drawing, and only when the caret is on another line. */
     var onCaretLine: (CaretLine) -> Unit = {}
     var onRestingTap: (offset: Int) -> Unit = {}
+    var onMarkTap: (id: String) -> Unit = {}
 
     /** Asked at each change, before [onWrite]: is this the first key after a long pause? */
     var isAfterPause: () -> Boolean = { false }
@@ -69,16 +71,59 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent): Boolean {
-                onRestingTap(getOffsetForPosition(e.x, e.y))
+                val y = e.y - shiftAt(e.y)
+                val mark = marks.at(e.x, y)
+                if (mark != null) onMarkTap(mark.id) else onRestingTap(getOffsetForPosition(e.x, y))
                 return true
             }
         },
     )
 
+    private val marks = Marks(this)
+
+    /** Stretches of the page with a question behind them, and how far the lines under each one step aside. */
+    fun mark(looks: List<MarkLook>, color: Int, wash: Int) = marks.set(looks, color, wash)
+
+    /** Where the line that [mark] ends on is over, as if nothing had stepped aside. */
+    fun cutOf(mark: MarkLook): Float = marks.cutOf(mark)
+
+    /** How tall the text is by itself, whatever height the view was given. */
+    fun heightOfText(width: Int): Int {
+        if (layout?.width != width - totalPaddingLeft - totalPaddingRight) {
+            measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        }
+        return layout.height + paddingTop + paddingBottom
+    }
+
+    /** Compose leaves the height it once asked for here for good, and the page would never shrink back after a question. */
+    override fun getSuggestedMinimumHeight(): Int = 0
+
+    /** Space under the text for the next line. A short text that rests in the middle of a page does not need it. */
+    var hasRoom: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            makeRoom()
+        }
+
+    private fun makeRoom() {
+        val sp = if (hasRoom) Rhythm.room else 0f
+        val room = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        setPadding(paddingLeft, 0, paddingRight, Math.round(room))
+    }
+
     private val caretWatch = ViewTreeObserver.OnPreDrawListener { reportCaret(); true }
 
     /** How visible the caret may be. It goes out while the page is pulled. */
     var caretAlpha: Float = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** How visible the selection is. A passage that was looked for is selected on a resting page and fades. */
+    var selectionAlpha: Float = 1f
         set(value) {
             if (field == value) return
             field = value
@@ -142,7 +187,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         rhythm.ascent = -paint.fontMetrics.ascent
         rhythm.descent = paint.fontMetrics.descent
         // A new line is drawn before the page has made room for it. This room is already there.
-        setPadding(paddingLeft, 0, paddingRight, Math.round(px(Rhythm.room)))
+        makeRoom()
         text?.let { rhythm.set(it, 0, it.length) }
     }
 
@@ -236,7 +281,14 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
      */
     override fun scrollTo(x: Int, y: Int) = super.scrollTo(0, 0)
 
+    /** Where the lines step aside the page is drawn in parts, each a little lower, so no word changes place in its line. */
     override fun onDraw(canvas: Canvas) {
+        marks.draw(canvas)
+        marks.inParts(canvas) { drawPage(canvas) }
+    }
+
+    @SuppressLint("WrongCall") // Still inside onDraw, only once for each part.
+    private fun drawPage(canvas: Canvas) {
         drawSelection(canvas)
         super.onDraw(canvas)
         val layout = layout ?: return
@@ -253,6 +305,8 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         val layout = layout ?: return
         if (from < 0 || from == to) return
         val inset = 2 * density
+        val full = selectionPaint.alpha
+        selectionPaint.alpha = (full * selectionAlpha).toInt()
         for (line in layout.getLineForOffset(from)..layout.getLineForOffset(to)) {
             val left = if (from > layout.getLineStart(line)) layout.getPrimaryHorizontal(from) else layout.getLineLeft(line)
             val right = if (to < layout.getLineEnd(line)) layout.getPrimaryHorizontal(to) else layout.getLineRight(line)
@@ -264,16 +318,39 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
                 4 * density, 4 * density, selectionPaint,
             )
         }
+        selectionPaint.alpha = full
     }
+
+    internal fun topOfLineAt(offset: Int): Float =
+        layout?.run { (totalPaddingTop + getLineTop(getLineForOffset(offset.coerceIn(0, text.length)))).toFloat() }
+            ?.let { it + marks.shiftOf(it) } ?: 0f
 
     private fun reportCaret() {
         val layout = layout ?: return
         if (selectionEnd !in 0..layout.text.length) return
         val base = totalPaddingTop + baselineOf(layout, layout.getLineForOffset(selectionEnd))
-        val line = CaretLine(topOf(base), bottomOf(base))
+        val shift = marks.shiftOf(base)
+        val line = CaretLine(topOf(base) + shift, bottomOf(base) + shift)
         if (line != caretLine) {
             caretLine = line
             onCaretLine(line)
+        }
+    }
+
+    private fun shiftAt(y: Float) = marks.shiftSeenAt(y)
+
+    /** How far down the line at [y] is from where it would be with nothing open. */
+    internal fun shiftOf(y: Float) = marks.shiftOf(y)
+
+    /** One box per line that the letters from [from] to [to] go through. */
+    internal fun boxes(from: Int, to: Int): List<RectF> {
+        val layout = layout ?: return emptyList()
+        if (from >= to || to > layout.text.length) return emptyList()
+        return (layout.getLineForOffset(from)..layout.getLineForOffset(to - 1)).map { line ->
+            val left = if (from > layout.getLineStart(line)) layout.getPrimaryHorizontal(from) else layout.getLineLeft(line)
+            val right = if (to < layout.getLineEnd(line)) layout.getPrimaryHorizontal(to) else layout.getLineRight(line)
+            val base = totalPaddingTop + baselineOf(layout, line)
+            RectF(totalPaddingLeft + left, base - rhythm.ascent * 0.96f, totalPaddingLeft + right, base + textSize * 0.42f)
         }
     }
 

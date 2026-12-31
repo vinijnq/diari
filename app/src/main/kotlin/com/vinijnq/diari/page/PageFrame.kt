@@ -77,7 +77,8 @@ enum class PageEnd {
 /**
  * A page: scrolls, gives way at both ends, follows the caret and ends with a line.
  *
- * [header] and [content] move together, and [content] gets how far the pull is, from 0 to 1.
+ * [header] and [content] move together, and [content] gets how far the pull is, from 0 to 1. [below] goes under the
+ * mark that closes the day.
  */
 @Composable
 fun PageFrame(
@@ -87,6 +88,7 @@ fun PageFrame(
     modifier: Modifier = Modifier,
     scroll: ScrollState,
     header: @Composable () -> Unit,
+    below: @Composable () -> Unit = {},
     content: @Composable (pulled: () -> Float) -> Unit,
 ) {
     val colors = DiariTheme.colors
@@ -163,7 +165,7 @@ fun PageFrame(
                         content { pull.drawn }
                     }
                 }
-                EndLine(end, { pull.drawn }, Modifier.widthIn(max = Rhythm.column).fillMaxWidth())
+                EndLine(end, { pull.drawn }, Modifier.widthIn(max = Rhythm.column).fillMaxWidth(), below)
                 Spacer(Modifier.height(with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }))
             }
         }
@@ -179,7 +181,7 @@ private val TAIL = 132.dp
  * finished it draws in and stays as a short mark.
  */
 @Composable
-private fun EndLine(end: PageEnd, drawn: () -> Float, modifier: Modifier) {
+private fun EndLine(end: PageEnd, drawn: () -> Float, modifier: Modifier, below: @Composable () -> Unit) {
     val colors = DiariTheme.colors
     val measurer = rememberTextMeasurer()
     val hint = rememberStyle(rememberCuts().hint)
@@ -234,7 +236,9 @@ private fun EndLine(end: PageEnd, drawn: () -> Float, modifier: Modifier) {
                     )
                 }
             },
-    )
+    ) {
+        below()
+    }
 }
 
 /** Text goes out softly under the clock and the battery instead of running into them. */

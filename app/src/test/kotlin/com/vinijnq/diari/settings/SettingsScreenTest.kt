@@ -1,0 +1,112 @@
+package com.vinijnq.diari.settings
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.vinijnq.diari.MainActivity
+import com.vinijnq.diari.ui.DiariTheme
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w392dp-h850dp-xxhdpi")
+class SettingsScreenTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private val network = FakeNetwork()
+    private lateinit var settings: Settings
+    private var choosing by mutableStateOf(false)
+
+    @Before
+    fun open() {
+        val app = rule.activity.application
+        settings = Settings(app.getSharedPreferences("teste", Context.MODE_PRIVATE), File(app.cacheDir, "m"), FakeVault(), network.openRouter)
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                DiariTheme {
+                    Box(Modifier.background(DiariTheme.colors.background)) {
+                        if (choosing) ModelsScreen(settings) { choosing = false }
+                        else SettingsScreen(settings, onModels = { choosing = true })
+                    }
+                }
+            }
+        }
+    }
+
+    private fun shot(name: String) {
+        val folder = System.getenv("DIARI_SHOTS") ?: return
+        rule.waitForIdle()
+        val picture = rule.runOnUiThread<Bitmap> {
+            val decor = rule.activity.window.decorView
+            Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888).also { decor.draw(Canvas(it)) }
+        }
+        File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun waitFor(done: () -> Boolean) = rule.waitUntil(5_000) { done() }
+
+    @Test
+    fun `pasting a key keeps it and never shows it`() {
+        shot("ajustes-vazio")
+        rule.onNodeWithContentDescription("Cola a chave aqui").performTextInput(FakeNetwork.KEY)
+        rule.onNodeWithContentDescription("Cola a chave aqui").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+        shot("ajustes-chave")
+        rule.onNodeWithText("Guardar").performClick()
+        waitFor { settings.apiKey != null }
+        rule.onNodeWithText("•••• 3f9a").assertIsDisplayed()
+        shot("ajustes-guardada")
+
+        rule.onNodeWithText("Trocar").performClick()
+        network.key = 401 to "{}"
+        rule.onNodeWithContentDescription("Cola a chave aqui").performTextInput("sk-or-v1-errada")
+        rule.onNodeWithText("Guardar").performClick()
+        rule.waitUntil(5_000) { network.asked.last().second == "sk-or-v1-errada" }
+        rule.waitForIdle()
+        rule.onNodeWithText("O OpenRouter não aceitou", substring = true).assertIsDisplayed()
+        shot("ajustes-recusada")
+        rule.onNodeWithText("Deixar a que tava").performClick()
+        rule.onNodeWithText("Remover").performClick()
+        rule.waitForIdle()
+        assertNull(settings.apiKey)
+    }
+
+    @Test
+    fun `a model is found by name and chosen`() {
+        rule.onNodeWithText("Escolher").performClick()
+        waitFor { settings.models != null }
+        shot("modelos")
+        rule.onNodeWithText("Mais baratos").performClick()
+        shot("modelos-baratos")
+        rule.onNode(hasSetTextAction()).performTextInput("garca mini")
+        shot("modelos-procura")
+        rule.onNodeWithText("Garça 4").assertDoesNotExist()
+        rule.onNodeWithText("Garça 4 Mini").performClick()
+        rule.waitForIdle()
+        assertEquals("lagoa/garca-4-mini", settings.model)
+        rule.onNodeWithText("Garça 4 Mini").assertIsDisplayed()
+    }
+}

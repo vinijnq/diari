@@ -1,6 +1,8 @@
 package com.vinijnq.diari.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -50,8 +52,10 @@ fun DiariTheme(
     dark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
+    val colors = if (dark) DarkColors else LightColors
     CompositionLocalProvider(
-        LocalDiariColors provides if (dark) DarkColors else LightColors,
+        LocalDiariColors provides colors,
+        LocalTextSelectionColors provides TextSelectionColors(colors.text, colors.selection),
         content = content,
     )
 }

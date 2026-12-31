@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,20 +29,23 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.vinijnq.diari.ai.Questions
 import com.vinijnq.diari.days.DaysScreen
 import com.vinijnq.diari.diary.Diary
-import com.vinijnq.diari.example.ExampleScreen
 import com.vinijnq.diari.page.DayHeader
 import com.vinijnq.diari.page.OpenDayPage
 import com.vinijnq.diari.page.PastDayPage
 import com.vinijnq.diari.page.WritingState
 import com.vinijnq.diari.page.openPauseAfter
+import com.vinijnq.diari.settings.ModelsScreen
+import com.vinijnq.diari.settings.Settings
+import com.vinijnq.diari.settings.SettingsScreen
 import com.vinijnq.diari.ui.DiariTheme
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Place { Pages, Days, Example }
+private enum class Place { Pages, Days, Settings, Models }
 
 /**
  * The app's root. It opens on today's page, ready to write.
@@ -50,7 +54,13 @@ private enum class Place { Pages, Days, Example }
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun DiariApp(diary: Diary) {
+fun DiariApp(
+    diary: Diary,
+    questions: Questions,
+    settings: Settings,
+    onDelete: (LocalDate) -> Boolean,
+    moreSettings: @Composable () -> Unit = {},
+) {
     var place by rememberSaveable { mutableStateOf(Place.Pages) }
     val today = diary.openDate
     val days = remember(diary.pastDays, today) { diary.pastDays + today }
@@ -60,8 +70,24 @@ fun DiariApp(diary: Diary) {
     val list = rememberLazyListState()
     // The day whose number travels between its page and the list.
     var traveling by remember { mutableStateOf(today) }
+    val search = rememberTextFieldState()
+    // The day opened from the search, and where in it the words are.
+    var found by remember { mutableStateOf<Pair<LocalDate, IntRange>?>(null) }
+    // Where the way back from the settings leads.
+    var beforeSettings by rememberSaveable { mutableStateOf(Place.Days) }
+    val openSettings = {
+        writing.rest()
+        beforeSettings = place
+        place = Place.Settings
+    }
 
-    KeepUpWithTheDay(diary, writing) { place == Place.Pages && pager.settledPage == days.lastIndex }
+    fun openDay(date: LocalDate) {
+        traveling = date
+        scope.launch { pager.scrollToPage(days.indexOf(date)) }
+        place = Place.Pages
+    }
+
+    KeepUpWithTheDay(diary, questions, writing) { place == Place.Pages && pager.settledPage == days.lastIndex }
 
     LaunchedEffect(today) {
         if (pager.currentPage != days.lastIndex) pager.animateScrollToPage(days.lastIndex)
@@ -74,7 +100,11 @@ fun DiariApp(diary: Diary) {
         scope.launch { pager.animateScrollToPage(days.lastIndex) }
     }
     BackHandler(place != Place.Pages) {
-        place = if (place == Place.Example) Place.Days else Place.Pages
+        place = when (place) {
+            Place.Models -> Place.Settings
+            Place.Settings -> beforeSettings
+            else -> Place.Pages
+        }
     }
 
     SharedTransitionLayout(Modifier.fillMaxSize().background(DiariTheme.colors.background)) {
@@ -97,6 +127,7 @@ fun DiariApp(diary: Diary) {
                             onOpenDays = {
                                 traveling = date
                                 writing.rest()
+                                found = null
                                 place = Place.Days
                             },
                             numberModifier = travel.number(date, date == traveling),
@@ -104,10 +135,15 @@ fun DiariApp(diary: Diary) {
                         )
                     }
                     if (date == today) {
-                        OpenDayPage(diary, writing, rememberScrollState(), header)
+                        OpenDayPage(
+                            diary, questions, writing, rememberScrollState(), openSettings, header,
+                            found?.takeIf { it.first == date }?.second,
+                        )
                     } else {
                         val page = remember(date) { diary.read(date) }
-                        if (page != null) PastDayPage(page, rememberScrollState(), header)
+                        if (page != null) {
+                            PastDayPage(page, questions, rememberScrollState(), header, found?.takeIf { it.first == date }?.second)
+                        }
                     }
                 }
 
@@ -118,16 +154,28 @@ fun DiariApp(diary: Diary) {
                     list = list,
                     travel = travel,
                     traveling = traveling,
-                    onDay = { date ->
-                        traveling = date
-                        scope.launch { pager.scrollToPage(days.indexOf(date)) }
-                        place = Place.Pages
+                    onDay = ::openDay,
+                    search = search,
+                    onPassage = { date, words ->
+                        found = date to words
+                        openDay(date)
                     },
-                    // Hidden until answering a question there is smooth.
-                    onExample = null,
+                    onDelete = { date ->
+                        // The page behind the list stays the same one, or is today's if it was this one.
+                        val behind = days.getOrNull(pager.currentPage)?.takeIf { it != date } ?: today
+                        onDelete(date).also { gone ->
+                            if (gone && date != today) {
+                                if (traveling == date) traveling = today
+                                scope.launch { pager.scrollToPage((diary.pastDays + today).indexOf(behind)) }
+                            }
+                        }
+                    },
+                    onSettings = openSettings,
                 )
 
-                Place.Example -> ExampleScreen()
+                Place.Settings -> SettingsScreen(settings, onModels = { place = Place.Models }, more = moreSettings)
+
+                Place.Models -> ModelsScreen(settings, onChosen = { place = Place.Settings })
             }
         }
     }
@@ -135,7 +183,7 @@ fun DiariApp(diary: Diary) {
 
 /** Notices the turn of the day and the return after a pause, for as long as the app is on the screen. */
 @Composable
-private fun KeepUpWithTheDay(diary: Diary, writing: WritingState, isOnToday: () -> Boolean) {
+private fun KeepUpWithTheDay(diary: Diary, questions: Questions, writing: WritingState, isOnToday: () -> Boolean) {
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(diary, owner) {
         var day: LocalDate = diary.open.date
@@ -149,6 +197,7 @@ private fun KeepUpWithTheDay(diary: Diary, writing: WritingState, isOnToday: () 
                     writing.openPauseAfter(diary)
                     if (isOnToday() && writing.isWriting) writing.write()
                 }
+                questions.resume()
                 // Until it leaves the screen, only the day can change.
                 while (diary.open.date == day) {
                     delay(20_000)

@@ -61,6 +61,8 @@ fun Writing(
     margin: Dp = Rhythm.margin,
     caretAlpha: () -> Float = { 1f },
     isAfterPause: () -> Boolean = { false },
+    hasRoom: Boolean = true,
+    onMarkTap: (id: String) -> Unit = {},
 ) {
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
@@ -70,6 +72,8 @@ fun Writing(
         modifier
             .fillMaxWidth()
             .onPlaced { follow?.place(state, it) },
+        // When the page asks for more height than the text has, the view itself has to be that tall.
+        propagateMinConstraints = true,
     ) {
         AndroidView(
             factory = { context ->
@@ -90,7 +94,9 @@ fun Writing(
             update = { view ->
                 view.onWrite = onWrite
                 view.onRestingTap = onRestingTap
+                view.onMarkTap = onMarkTap
                 view.isAfterPause = isAfterPause
+                view.hasRoom = hasRoom
                 view.look(cuts.body, colors.text.toArgb(), colors.selection.toArgb(), Rhythm.line.value)
             },
         )

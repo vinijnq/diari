@@ -85,6 +85,26 @@ class Diary(
         if (finished != open.finished) save(open.copy(finished = finished))
     }
 
+    /**
+     * Erases a whole day, for good. The open one goes back to blank and can be written on again.
+     *
+     * False when it could not be erased, and then the day is still there.
+     */
+    fun delete(date: LocalDate): Boolean {
+        val pending = waiting.remove(date)
+        // On the writer thread, so it comes after a save of this day that is already running.
+        val gone = runCatching { writer.submit { files.delete(date) }.get(3, TimeUnit.SECONDS) }.isSuccess
+        if (!gone) {
+            if (pending != null) {
+                waiting.putIfAbsent(date, pending)
+                writer.execute(::writeWaiting)
+            }
+            return false
+        }
+        if (date == open.date) open = Page(date) else pastDays = pastDays - date
+        return true
+    }
+
     /** Waits until everything is on disk. For when the app leaves the screen. */
     fun flush() {
         runCatching { writer.submit(::writeWaiting).get(3, TimeUnit.SECONDS) }
