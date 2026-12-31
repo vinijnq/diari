@@ -5,6 +5,13 @@ plugins {
 
 android {
     namespace = "com.vinijnq.diari"
+    ndkVersion = "28.2.13676358"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -15,6 +22,16 @@ android {
         applicationId = "com.vinijnq.diari"
         minSdk = 31
         targetSdk = 37
+        ndk {
+            // Ship and compile the native engine only for modern ARM64 Android devices.
+            abiFilters.add("arm64-v8a")
+        }
+        externalNativeBuild {
+            cmake {
+                val cache = file(".tinyasr-cache")
+                arguments.add("-DDIARI_TINYASR_CACHE=${cache.invariantSeparatorsPath}")
+            }
+        }
     }
 
     buildTypes {

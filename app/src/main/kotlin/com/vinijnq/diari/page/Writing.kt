@@ -40,6 +40,8 @@ class WritingState {
         view?.rest()
     }
 
+    internal fun appendDictation(text: String): Boolean = view?.appendDictation(text) == true
+
     fun openPauseAtEnd() {
         view?.openPauseAtEnd()
     }

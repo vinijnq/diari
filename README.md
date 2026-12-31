@@ -4,7 +4,12 @@ App Android em Kotlin com Jetpack Compose, sem Material.
 
 ## Rodar
 
-Precisa do JDK 21 e do SDK do Android 37.2.
+Precisa do JDK 21, Android SDK 37.2, NDK 28.2.13676358, CMake 3.22.1, Git e Rustup.
+O APK contém somente `arm64-v8a` (Android de 64 bits em ARM). Aparelhos ou emuladores sem suporte
+a essa ABI não conseguem instalar a versão; os testes Robolectric ainda podem rodar no computador.
+
+O Rust e o alvo Android ficam em `rust-toolchain.toml`. A primeira compilação busca só o código
+do [TinyASR](https://github.com/dkaraush/tinyasr) numa revisão fixa, sem incluir os modelos no APK.
 
 ```sh
 ./gradlew :app:installDebug
@@ -25,6 +30,7 @@ A assinatura vem do secret `SIGNING_KEY`. Essa chave nunca pode mudar: com outra
 - `settings/`: os ajustes, a chave e os modelos do OpenRouter.
 - `lock/`: abrir com a digital ou a senha do celular.
 - `ai/`: a IA. `Prompts.kt` é o que ela lê antes de cada passo, `Reader.kt` confere o que ela responde, `Questions.kt` decide quando chamar e guarda tudo.
+- `voice/`: o ditado em português, direto no celular.
 - `ui/`: o nosso próprio kit de UI, com as cores e a Literata.
 - `gradle/libs.versions.toml`: todas as versões.
 
@@ -38,6 +44,17 @@ No celular, sem cópia em outro lugar: apagar o app apaga o diário. Tudo em `fi
 - `perguntas/`: as marcas, as perguntas e as respostas.
 - `caderno/`: o que a IA anota de cada dia, só pra achar ele de novo depois. Pode apagar a pasta: ela refaz.
 
+## Ditado
+
+Toca no microfone ao lado da data de hoje. Na primeira vez, baixa os modelos de português e de
+detecção de fala (~34 MB juntos; ~39 MB no armazenamento). Depois é só gravar, parar, conferir a
+transcrição e adicionar ao fim da página. Dá pra gravar até cinco minutos por trecho.
+
+Áudio e transcrição são processados no aparelho, sem conta, sem OpenRouter e sem salvar a gravação.
+O app não corrige nem reescreve o que sai do modelo. O TinyASR inclui a própria pontuação e
+capitalização e pode ouvir uma palavra diferente ou perder uma hesitação: revisa se precisar.
+Só o texto que tu confirmar entra no diário e segue as regras normais dele.
+
 ## O que sai do celular
 
 Nada, até ter uma chave do OpenRouter e um modelo na config. Depois, só em dois momentos: ao terminar o dia e ao tocar em "Mais fundo".
@@ -46,7 +63,8 @@ Vai o dia de hoje. Com poucas semanas de diário, vão também os dias antigos i
 
 Todo pedido proíbe provedor que coleta ou treina com o texto. Primeiro procura um que não guarda nada (`zdr`). Se o modelo não tem nenhum, aceita um que diz não coletar. Se nem isso, não manda.
 
-A única coisa que usa a internet é o OpenRouter: os ajustes buscam a lista de modelos e conferem a chave. A chave fica cifrada pelo Android Keystore, e nem ela nem o texto vão pra log nenhum.
+O primeiro download do ditado só recebe os modelos públicos do GitHub, sem enviar nada do diário.
+No OpenRouter, os ajustes buscam a lista de modelos e conferem a chave. A chave fica cifrada pelo Android Keystore, e nem ela nem o texto vão pra log nenhum.
 
 ## Sem Material
 

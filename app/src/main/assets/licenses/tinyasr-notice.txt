@@ -1,0 +1,6 @@
+TinyASR runtime and Portuguese model: dkaraush / Telegram Messenger, Apache License 2.0.
+https://github.com/dkaraush/tinyasr
+https://huggingface.co/TelegramMessenger/TinyASR
+
+The downloaded voice-activity model is Silero VAD, distributed by the TinyASR project.
+https://github.com/snakers4/silero-vad

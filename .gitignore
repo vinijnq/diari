@@ -1,5 +1,7 @@
 .gradle/
 .kotlin/
+.cxx/
+.tinyasr-cache/
 build/
 local.properties
 .idea/
