@@ -104,7 +104,7 @@ fun PageFrame(
     val statusGap = with(density) { statusBar.toDp() }
     val navigationGap = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
     val hasChrome = actions != null
-    val topSpace = if (hasChrome) statusGap + PageGlassTopGap + PageGlassTop else 0.dp
+    val topSpace = if (hasChrome) statusGap else 0.dp
     val bottomSpace = if (hasChrome) PageGlassBottom + PageGlassBottomGap + 10.dp else 0.dp
     val backdrop = rememberDiariGlassBackdrop(enabled = actions?.glassEnabled == true)
 
@@ -114,7 +114,7 @@ fun PageFrame(
             Follow(
                 scroll,
                 scope,
-                above = maxOf(96.dp, topSpace + 12.dp).toPx(),
+                above = (if (hasChrome) maxOf(40.dp, topSpace + 10.dp) else 96.dp).toPx(),
                 below = maxOf(64.dp, bottomSpace + navigationGap + 8.dp).toPx(),
             )
         }
@@ -150,7 +150,7 @@ fun PageFrame(
             },
     ) {
         Box(Modifier.fillMaxSize().imePadding()) {
-            // Only the paper is the backdrop. The glass bars below are siblings, never captured
+            // Only the paper is the backdrop. The glass dock below is a sibling, never captured
             // into themselves or duplicated in the accessibility tree.
             Box(
                 Modifier
@@ -194,18 +194,9 @@ fun PageFrame(
                 Box(Modifier.align(Alignment.TopCenter)) { Fade(statusGap + 6.dp, colors.background) }
             }
             if (actions != null) {
-                PageTopBar(
-                    backdrop, actions,
-                    Modifier.align(Alignment.TopCenter)
-                        .widthIn(max = Rhythm.column)
-                        .fillMaxWidth()
-                        .padding(start = PageGlassInset, end = PageGlassInset, top = statusGap + PageGlassTopGap),
-                )
                 PageBottomBar(
                     backdrop, actions, end, onFinish,
                     Modifier.align(Alignment.BottomCenter)
-                        .widthIn(max = Rhythm.column)
-                        .fillMaxWidth()
                         .padding(
                             start = PageGlassInset, end = PageGlassInset,
                             bottom = (if (ime > 0) 0.dp else navigationGap) + PageGlassBottomGap,

@@ -159,10 +159,22 @@ class QuestionPageTest {
         assertEquals("Uma rua de pedra que quase ninguém usa. Dá pra ouvir a lagoa de lá.", answers().first())
 
         rule.onNodeWithText("Mais fundo").performClick()
+        // The reader crosses Dispatchers.IO. Compose idling alone does not establish that
+        // the second question has arrived and its *new* native editor owns the keyboard.
+        rule.waitUntil(5_000) { answers().size == 3 }
+        waitFor("E quem mais tava passando ali?")
         rule.waitForIdle()
+        assertEquals(listOf("Uma rua de pedra que quase ninguém usa. Dá pra ouvir a lagoa de lá.", "", ""), answers())
+        rule.runOnUiThread {
+            val writingAnswer = views().single { it.writable }
+            assertTrue(writingAnswer !== page)
+            assertEquals("", writingAnswer.text.toString())
+        }
         shot("ia-mais-fundo")
         type("Não contei.")
         rule.waitForIdle()
+        val expected = listOf("Uma rua de pedra que quase ninguém usa. Dá pra ouvir a lagoa de lá.", "Não contei.", "")
+        assertEquals(expected, answers())
 
         // The question goes away and both answers stay.
         rule.onNodeWithText("E quem mais", substring = true).performClick()
@@ -173,7 +185,7 @@ class QuestionPageTest {
         rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
         rule.waitForIdle()
         assertParted(true)
-        assertEquals(listOf("Uma rua de pedra que quase ninguém usa. Dá pra ouvir a lagoa de lá.", "Não contei.", ""), answers())
+        assertEquals(expected, answers())
         assertFalse(views().any { it.writable })
 
         // Words under the answers can still be touched where they are seen.

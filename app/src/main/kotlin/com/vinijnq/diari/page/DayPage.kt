@@ -210,7 +210,7 @@ fun PastDayPage(
 @Composable
 private fun SaveWarning() {
     BasicText(
-        "Não consegui salvar o que tu acabou de escrever. Deixa o app aberto e vê se o celular tá sem espaço.",
+        "Não salvei. Deixa o app aberto e confere o espaço.",
         Modifier.padding(start = Rhythm.margin, end = Rhythm.margin, bottom = 20.dp),
         style = rememberStyle(rememberCuts().weekday).copy(color = DiariTheme.colors.text),
     )

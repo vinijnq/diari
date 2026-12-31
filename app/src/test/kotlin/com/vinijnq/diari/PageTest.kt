@@ -150,15 +150,23 @@ class PageTest {
 
     @Test
     fun `glass controls finish a page and navigate without losing its words`() {
+        rule.onNodeWithContentDescription("Terminar o dia").assertDoesNotExist()
+        rule.onNodeWithText("diari").assertDoesNotExist()
         type("A gente fomos lá, tipo, tipo assim.")
         rule.waitForIdle()
         val date = diary.openDate
-        rule.onNodeWithText("${date.dayOfMonth} de ${date.monthName.take(3)}.").assertIsDisplayed()
+        rule.onNodeWithText("${date.dayOfMonth} de ${date.monthName.take(3)}.").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Abrir calendário").assert(SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription, "${date.dayOfMonth} de ${date.monthName} de ${date.year}",
+        ))
+        rule.onNodeWithContentDescription("Ajustes").assertIsDisplayed()
         rule.onNodeWithContentDescription("Terminar o dia").assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertTrue(diary.open.finished)
         assertFalse(page.writable)
         assertEquals("A gente fomos lá, tipo, tipo assim.", saved?.text)
+        rule.onNodeWithContentDescription("Ditar no celular").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Terminar o dia").assertDoesNotExist()
         shot("glass-encerrado")
 
         rule.onNodeWithContentDescription("Abrir calendário").performClick()
@@ -221,8 +229,8 @@ class PageTest {
         ))
         shot("glass-large-type")
 
-        // Following the caret can move the title under the glass. It must still be reachable:
-        // scrolling back down to the beginning reveals the complete date above the paper.
+        // Following the caret can move a long title above the viewport.
+        // Scrolling back down to the beginning must always reveal the date.
         repeat(2) {
             rule.onRoot().performTouchInput {
                 down(Offset(centerX, 100 * density))
@@ -231,9 +239,9 @@ class PageTest {
             }
             rule.waitForIdle()
         }
-        val top = rule.onNodeWithContentDescription("Ajustes").fetchSemanticsNode().boundsInRoot.bottom
         val heading = rule.onNodeWithText(date.dayOfMonth.toString()).assertIsDisplayed()
-        assertTrue("Data completa alcançável abaixo do vidro", heading.fetchSemanticsNode().boundsInRoot.top > top)
+        val top = heading.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Data alcançável no início do papel", top >= 0f && top < 90 * rule.activity.resources.displayMetrics.density)
         assertEquals("Ainda escrevo do meu jeito.", saved?.text)
         shot("glass-large-type-top")
     }
