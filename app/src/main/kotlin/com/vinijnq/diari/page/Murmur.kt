@@ -48,7 +48,7 @@ import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.cos
 
-private enum class Says { Nothing, Thinking, Trouble, NoQuestion, Above, Care }
+private enum class Says { Nothing, Thinking, Trouble, Above, Care }
 
 /** The only place where the AI shows up outside of its marks: a line under the end of the day, when there is a reason. */
 @Composable
@@ -66,7 +66,6 @@ fun Murmur(
         reading.care -> Says.Care
         questions.busy == Questions.Busy.WithTheDay -> Says.Thinking
         trouble != null -> Says.Trouble
-        reading.readFrom != null && reading.marks.isEmpty() -> Says.NoQuestion
         unanswered > 0 -> Says.Above
         else -> Says.Nothing
     }
@@ -80,9 +79,8 @@ fun Murmur(
             Says.Nothing -> Unit
             Says.Thinking -> ThinkingDots("Lendo o dia", Modifier.padding(vertical = 18.dp))
             Says.Trouble -> TroubleLine(trouble ?: return@AnimatedContent, questions::read, onSettings)
-            Says.NoQuestion -> Quiet("Li. Hoje eu não tenho pergunta.")
             Says.Above -> Quiet(
-                if (unanswered == 1) "Tem uma marca lá em cima" else "Tem marcas lá em cima",
+                if (unanswered == 1) "1 pergunta ↑" else "$unanswered perguntas ↑",
                 Modifier.tappable("Ver as marcas", onShowMarks),
             )
             Says.Care -> Care()
@@ -118,7 +116,7 @@ fun Deeper(questions: Questions, spot: Spot, onSettings: () -> Unit) {
     when {
         questions.busy == here -> ThinkingDots("Pensando na próxima pergunta")
         trouble != null -> TroubleLine(trouble, { questions.goDeeper(spot.id) }, onSettings)
-        spot.done -> Quiet("Aqui eu não tenho mais o que perguntar.")
+        spot.done -> Unit
         spot.answered.last() && questions.busy == null -> BasicText(
             "Mais fundo",
             Modifier.tappable("Mais uma pergunta") { questions.goDeeper(spot.id) }.touchHeight(),
@@ -142,15 +140,14 @@ private fun Quiet(text: String, modifier: Modifier = Modifier, color: Color = Di
 @Composable
 private fun TroubleLine(trouble: Trouble.Kind, onAgain: () -> Unit, onSettings: () -> Unit) {
     val (text, inSettings) = when (trouble) {
-        Trouble.Kind.NotSetUp -> "Pra eu ler o teu dia, falta a chave do OpenRouter e o modelo." to true
-        Trouble.Kind.Offline -> "Não consegui falar com o modelo. Toca pra tentar de novo." to false
-        Trouble.Kind.BadKey -> "O OpenRouter não aceitou a tua chave. Toca pra trocar." to true
-        Trouble.Kind.NoCredit -> "Acabou o crédito no OpenRouter. Toca pra tentar de novo." to false
-        Trouble.Kind.Refused -> "O modelo se recusou a ler. Toca pra escolher outro." to true
-        Trouble.Kind.Busy -> "O modelo não tá respondendo agora. Toca pra tentar de novo." to false
-        Trouble.Kind.NoPrivateHome ->
-            "Não achei quem rode esse modelo sem guardar o que tu escreve. Toca pra escolher outro." to true
-        Trouble.Kind.Confused -> "Esse modelo não deu conta. Toca pra escolher um mais forte." to true
+        Trouble.Kind.NotSetUp -> "Configurar IA" to true
+        Trouble.Kind.Offline -> "Sem conexão · tentar de novo" to false
+        Trouble.Kind.BadKey -> "Chave inválida · trocar" to true
+        Trouble.Kind.NoCredit -> "Sem crédito · tentar de novo" to false
+        Trouble.Kind.Refused -> "Modelo recusou · trocar" to true
+        Trouble.Kind.Busy -> "Modelo indisponível · tentar de novo" to false
+        Trouble.Kind.NoPrivateHome -> "Sem provedor privado · trocar" to true
+        Trouble.Kind.Confused -> "Resposta inválida · trocar modelo" to true
     }
     Quiet(text, Modifier.tappable(if (inSettings) "Abrir a config" else "Tentar de novo", if (inSettings) onSettings else onAgain))
 }

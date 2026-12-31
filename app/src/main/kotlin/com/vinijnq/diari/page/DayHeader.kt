@@ -49,8 +49,8 @@ fun DayHeader(
         6, 7 -> date.weekday.lowercase()
         else -> date.weekday.lowercase() + "-feira"
     }
-    // On the lock screen the same date sits at the very same point, even without glass controls.
-    val chromeSpace = if (inChrome) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PageGlassTopGap + PageGlassTop
+    // The date occupies the same place behind the lock and on the unlocked paper.
+    val chromeSpace = if (inChrome) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Row(
         modifier.fillMaxWidth().padding(
             start = Rhythm.margin, end = Rhythm.margin, top = chromeSpace + 24.dp, bottom = 36.dp,
