@@ -40,7 +40,9 @@ class DiariGlassTest {
             val colors = diariColors(dark)
             // Independent approximation of Haze's pinned AGSL applyColorGrading: neutral white/
             // black endpoint, color grading, thin tint, then even the worst ambient lift in dark.
-            // Actual color-managed pixels and the narrow bright rim still need device validation.
+            // The sharp-detail envelope peaks near 0.166 before intensity (.58); include a
+            // conservatively rounded raw-sample opacity. Actual color-managed pixels and the
+            // narrow bright rim still need device validation.
             val endpoint = if (dark) 1f else 0f
             val target = if (dark) 0f else 1f
             val amount = kotlin.math.abs(glassWhitePoint(dark))
@@ -49,10 +51,12 @@ class DiariGlassTest {
             val tint = colors.glassSurface.copy(alpha = glassTintAlpha(dark))
             val mixed = tint.compositeOver(Color(graded, graded, graded))
             val maxAmbient = if (dark) 1f + glassAmbientResponse() else 1f
+            val maxRawDetail = 0.18f * glassSharpDetailIntensity()
+            val detailed = Color(endpoint, endpoint, endpoint, maxRawDetail).compositeOver(mixed)
             val lit = Color(
-                (mixed.red * maxAmbient).coerceAtMost(1f),
-                (mixed.green * maxAmbient).coerceAtMost(1f),
-                (mixed.blue * maxAmbient).coerceAtMost(1f),
+                (detailed.red * maxAmbient).coerceAtMost(1f),
+                (detailed.green * maxAmbient).coerceAtMost(1f),
+                (detailed.blue * maxAmbient).coerceAtMost(1f),
             )
             assertTrue(contrast(colors.glassContent, lit) >= 4.5)
             assertTrue(glassTintAlpha(dark) < 0.30f)
