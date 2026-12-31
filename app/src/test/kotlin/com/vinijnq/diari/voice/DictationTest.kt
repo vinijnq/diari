@@ -4,15 +4,19 @@ import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import com.vinijnq.diari.DiariApp
 import com.vinijnq.diari.DiariApplication
 import com.vinijnq.diari.MainActivity
@@ -42,6 +46,7 @@ class DictationTest {
     private val spoken = "A gente fomos lá, tipo, tipo assim… e deu tudo certo."
     private val engine = FakeDictation(spoken)
     private var dark by mutableStateOf(false)
+    private var largeText by mutableStateOf(false)
 
     @Before
     fun open() {
@@ -49,8 +54,13 @@ class DictationTest {
         rule.runOnUiThread {
             app.diary.write(app.diary.openDate, original, emptyList())
             rule.activity.setContent {
-                DiariTheme(dark = dark) {
-                    DiariApp(app.diary, app.questions, app.settings, app::deleteDay, dictationEngine = engine)
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, if (largeText) 2f else density.fontScale),
+                ) {
+                    DiariTheme(dark = dark) {
+                        DiariApp(app.diary, app.questions, app.settings, app::deleteDay, dictationEngine = engine)
+                    }
                 }
             }
         }
@@ -120,6 +130,35 @@ class DictationTest {
         rule.onNodeWithText("Gravar de novo").performClick()
         rule.onNodeWithText("Parar e transcrever").assertIsDisplayed()
         rule.onNodeWithText("Cancelar").performClick()
+        assertEquals(original, app.diary.open.text)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h420dp-xxhdpi")
+    fun draftActionsAreReachableAtTwoHundredPercentFontScale() {
+        engine.modelReady = true
+        rule.runOnUiThread { largeText = true }
+        rule.onNodeWithContentDescription("Ditar no celular").performClick()
+        rule.onNodeWithText("Gravar").performScrollTo().performClick()
+        rule.onNodeWithText("Parar e transcrever").performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(spoken).fetchSemanticsNodes().isNotEmpty() }
+
+        listOf("Adicionar ao dia", "Gravar de novo", "Cancelar").forEach { action ->
+            rule.onNodeWithText(action).performScrollTo().assertIsDisplayed()
+        }
+        shot("voice-previa-fonte-grande")
+        rule.onNodeWithText("Cancelar").performClick()
+        assertEquals(original, app.diary.open.text)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun androidBackCancelsAnActiveRecording() {
+        engine.modelReady = true
+        rule.onNodeWithContentDescription("Ditar no celular").performClick()
+        rule.onNodeWithText("Gravar").performClick()
+        rule.runOnUiThread { checkNotNull(ShadowDialog.getLatestDialog()).onBackPressed() }
+        rule.onNodeWithText("Ditado").assertDoesNotExist()
         assertEquals(original, app.diary.open.text)
     }
 

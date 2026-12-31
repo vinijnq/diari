@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -229,20 +231,25 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
             securePolicy = SecureFlagPolicy.Inherit,
         ),
     ) {
-        Box(
+        BoxWithConstraints(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
+            // Small/landscape windows and large accessibility text get a single scroll rail.
+            // No fixed footer can hide Cancel or the confirmation action there.
+            val compact = maxHeight < 500.dp || LocalDensity.current.fontScale >= 1.5f
+            val wholeScroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
             // A platform Dialog lives in another window, so it cannot sample the page's glass backdrop.
             // The shared glass modifier supplies its opaque, accessible fallback here.
             Column(
                 Modifier.widthIn(max = 420.dp).fillMaxWidth()
                     .diariGlass(backdrop = null, shape = shape)
+                    .then(wholeScroll)
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    if (compact) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     VoiceHeading(phase == Phase.Record)
@@ -268,9 +275,11 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
                             ) {
                                 Overline("TRANSCRIÇÃO")
                                 // Keep exactly the engine's words: the preview is never an input field or a rewriting pass.
+                                val previewScroll = if (compact) Modifier else Modifier.heightIn(max = 220.dp)
+                                    .verticalScroll(rememberScrollState())
                                 BasicText(
                                     draft,
-                                    Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                                    Modifier.fillMaxWidth().then(previewScroll),
                                     style = rememberStyle(cuts.body, 27.sp).copy(color = colors.text),
                                 )
                             }
