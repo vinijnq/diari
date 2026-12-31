@@ -1,7 +1,12 @@
 package com.vinijnq.diari.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,7 +14,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -32,14 +36,14 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vinijnq.diari.page.pageTop
 import com.vinijnq.diari.ui.DiariTheme
-import com.vinijnq.diari.ui.Field
 import com.vinijnq.diari.ui.Rhythm
 import com.vinijnq.diari.ui.monthName
 import com.vinijnq.diari.ui.rememberCuts
 import com.vinijnq.diari.ui.rememberStyle
 import com.vinijnq.diari.ui.tappable
+import com.vinijnq.diari.ui.glass.DiariGlassIcon
+import com.vinijnq.diari.ui.glass.DiariGlassGlyph
 
 private enum class Order(val title: String, val sort: (List<Model>) -> List<Model>) {
     Popular("Mais usados", { it }),
@@ -48,9 +52,9 @@ private enum class Order(val title: String, val sort: (List<Model>) -> List<Mode
 }
 
 /** Every model that can answer in writing, to look for one by name and pick it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ModelsScreen(settings: Settings, onChosen: () -> Unit) {
-    val cuts = rememberCuts()
+fun ModelsScreen(settings: Settings, onBack: (() -> Unit)? = null, onChosen: () -> Unit) {
     val search = rememberTextFieldState()
     val list = rememberLazyListState()
     var order by rememberSaveable { mutableStateOf(Order.Popular) }
@@ -67,44 +71,49 @@ fun ModelsScreen(settings: Settings, onChosen: () -> Unit) {
     val shown = remember(models, words, order) { order.sort(models.orEmpty()).filter { it.matches(words) } }
     LaunchedEffect(words, order) { list.scrollToItem(0) }
 
-    Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = Rhythm.column).fillMaxSize()) {
-            Column(Modifier.pageTop()) {
-                BigTitle("Modelo")
-                Field(search, "Procurar", rememberStyle(cuts.body, 28.sp), Modifier.padding(top = 18.dp).fillMaxWidth())
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Order.entries.forEach { OrderName(it, it == order) { order = it } }
-                }
+    SecondaryScene(
+        headerEstimate = 150.dp,
+        header = { backdrop ->
+            SecondaryBar("Modelo", backdrop, onBack)
+            SecondarySearch(search, backdrop)
+        },
+    ) { top ->
+        LazyColumn(
+            Modifier.widthIn(max = Rhythm.column).fillMaxSize(),
+            list,
+            contentPadding = PaddingValues(
+                start = Rhythm.margin,
+                end = Rhythm.margin,
+                top = top,
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 32.dp,
+            ),
+        ) {
+            item(key = "ordem") {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) { Order.entries.forEach { OrderName(it, it == order) { order = it } } }
             }
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                list,
-                contentPadding = PaddingValues(
-                    start = Rhythm.margin,
-                    end = Rhythm.margin,
-                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 40.dp,
-                ),
-            ) {
-                if (models == null) item(key = "espera") {
-                    if (fresh == null) Explained("Buscando a lista…")
-                    else TryAgain("Não consegui buscar a lista. Vê se tu tá com internet.") { attempt++ }
-                } else {
-                    if (fresh == false) item(key = "velha") {
-                        TryAgain("Essa lista é da última vez que tu abriu. Os preços podem ter mudado.") { attempt++ }
+            if (models == null) item(key = "espera") {
+                if (fresh == null) Explained("Buscando a lista…")
+                else TryAgain("Não consegui buscar a lista. Vê se tu tá com internet.") { attempt++ }
+            } else {
+                if (fresh == false) item(key = "velha") {
+                    TryAgain("Essa lista é da última vez que tu abriu. Os preços podem ter mudado.") { attempt++ }
+                } else if (words.isEmpty()) item(key = "legenda") {
+                    Explained(
+                        "Preço por milhão de tokens. A inteligência é a nota da Artificial Analysis.",
+                        Modifier.padding(bottom = 14.dp),
+                    )
+                }
+                if (shown.isEmpty()) item(key = "nada") { Explained("Nenhum modelo com esse nome.") }
+                items(shown, key = { it.id }) { model ->
+                    ModelLine(model, model.id == settings.model) {
+                        settings.choose(model)
+                        onChosen()
                     }
-                    else if (words.isEmpty()) item(key = "legenda") {
-                        Explained(
-                            "Preço por milhão de tokens, os pedaços de palavra que o modelo conta. A inteligência é a nota da Artificial Analysis.",
-                            Modifier.padding(bottom = 14.dp),
-                        )
-                    }
-                    if (shown.isEmpty()) item(key = "nada") { Explained("Nenhum modelo com esse nome.") }
-                    items(shown, key = { it.id }) { model ->
-                        ModelLine(model, model.id == settings.model) {
-                            settings.choose(model)
-                            onChosen()
-                        }
-                    }
+                    SecondaryRule()
                 }
             }
         }
@@ -117,7 +126,9 @@ private fun OrderName(order: Order, chosen: Boolean, onTap: () -> Unit) {
     val cuts = rememberCuts()
     BasicText(
         order.title,
-        Modifier.semantics { selected = chosen }.tappable("Ordenar", onTap).padding(vertical = 12.dp),
+        Modifier.semantics { selected = chosen }.tappable("Ordenar", onTap)
+            .background(if (chosen) colors.selection else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(24.dp))
+            .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp),
         style = rememberStyle(cuts.hint.copy(weight = if (chosen) cuts.weekday.weight else cuts.hint.weight))
             .copy(color = if (chosen) colors.text else colors.soft),
     )
@@ -140,16 +151,20 @@ private fun ModelLine(model: Model, chosen: Boolean, onTap: () -> Unit) {
         model.intelligence?.let { "inteligência ${Math.round(it)}" },
         model.context?.let { "lê até ${tokens(it)}" },
     ).joinToString(", ")
-    Column(Modifier.fillMaxWidth().semantics { selected = chosen }.tappable("Escolher", onTap).padding(vertical = 11.dp)) {
-        Row {
+    Column(
+        Modifier.fillMaxWidth().semantics { selected = chosen }.tappable("Escolher", onTap)
+            .heightIn(min = 64.dp).padding(vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BasicText(
                 model.name,
                 Modifier.weight(1f),
                 style = rememberStyle(cuts.listLine.copy(weight = if (chosen) cuts.weekday.weight else cuts.listLine.weight), 24.sp)
                     .copy(color = colors.text),
             )
-            if (chosen) Explained("em uso", Modifier.padding(start = 12.dp, top = 2.dp))
+            if (chosen) DiariGlassIcon(DiariGlassGlyph.Check, Modifier.size(22.dp), color = colors.text)
         }
+        if (chosen) Explained("em uso")
         BasicText(model.priceLine, style = rememberStyle(cuts.month, 22.sp).copy(color = colors.text))
         Explained(facts)
         model.leaves?.let { Explained("Sai do ar em ${it.dayOfMonth} de ${it.monthName}") }

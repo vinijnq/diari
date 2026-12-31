@@ -6,15 +6,19 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -39,40 +43,47 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vinijnq.diari.page.pageTop
 import com.vinijnq.diari.ui.DiariTheme
 import com.vinijnq.diari.ui.Rhythm
 import com.vinijnq.diari.ui.SecretField
 import com.vinijnq.diari.ui.rememberCuts
 import com.vinijnq.diari.ui.rememberStyle
 import com.vinijnq.diari.ui.tappable
+import com.vinijnq.diari.ui.glass.DiariGlassIcon
+import com.vinijnq.diari.ui.glass.DiariGlassGlyph
 import kotlinx.coroutines.launch
 
 /** A page like the others, with the few things there are to choose. [more] goes under the part about the AI. */
 @Composable
-fun SettingsScreen(settings: Settings, onModels: () -> Unit, more: @Composable () -> Unit = {}) {
+fun SettingsScreen(
+    settings: Settings,
+    onModels: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    more: @Composable () -> Unit = {},
+) {
     LaunchedEffect(settings) { settings.checkAgain() }
-
-    Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+    SecondaryScene(
+        headerEstimate = 88.dp, sampleBody = false,
+        header = { SecondaryBar("Ajustes", it, onBack) },
+    ) { top ->
         Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.widthIn(max = Rhythm.column).fillMaxWidth()) {
-                BigTitle("Ajustes", Modifier.pageTop())
-                Column(
-                    Modifier.padding(horizontal = Rhythm.margin),
-                    verticalArrangement = Arrangement.spacedBy(30.dp),
-                ) {
-                    ModelChoice(settings, onModels)
-                    KeyChoice(settings)
-                    more()
-                }
+            Column(
+                Modifier.widthIn(max = Rhythm.column).fillMaxWidth().padding(horizontal = Rhythm.margin),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                BigTitle("Do teu jeito", Modifier.padding(top = 8.dp))
+                Explained("A escrita é tua. Escolhe como o Diari te acompanha.")
+                SectionTitle("Inteligência artificial")
+                ModelChoice(settings, onModels)
+                SecondaryRule()
+                KeyChoice(settings)
+                SectionTitle("Privacidade")
+                more()
             }
             Spacer(Modifier.height(48.dp).navigationBarsPadding())
         }
@@ -80,11 +91,20 @@ fun SettingsScreen(settings: Settings, onModels: () -> Unit, more: @Composable (
 }
 
 @Composable
+private fun SectionTitle(text: String) {
+    BasicText(
+        text,
+        Modifier.fillMaxWidth().padding(top = 8.dp).semantics { heading() },
+        style = rememberStyle(rememberCuts().weekday.copy(size = 16, optical = 16), 22.sp).copy(color = DiariTheme.colors.soft),
+    )
+}
+
+@Composable
 internal fun BigTitle(text: String, modifier: Modifier = Modifier) {
     BasicText(
         text,
         modifier.semantics { heading() },
-        style = rememberStyle(rememberCuts().day.copy(size = 44, optical = 44)).copy(color = DiariTheme.colors.text),
+        style = rememberStyle(rememberCuts().day.copy(size = 36, optical = 36)).copy(color = DiariTheme.colors.text),
     )
 }
 
@@ -102,19 +122,25 @@ fun Explained(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun ModelChoice(settings: Settings, onModels: () -> Unit) {
     val colors = DiariTheme.colors
-    val value = rememberStyle(rememberCuts().body, 28.sp)
-    Column(Modifier.fillMaxWidth().tappable("Escolher o modelo", onModels)) {
-        Label("Modelo")
-        BasicText(
-            settings.modelName ?: "Escolher",
-            Modifier.padding(top = 2.dp),
-            style = value.copy(color = if (settings.modelName == null) colors.soft else colors.text),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+    val value = rememberStyle(rememberCuts().body.copy(size = 20, optical = 20), 28.sp)
+    Row(
+        Modifier.fillMaxWidth().tappable("Escolher o modelo", onModels).heightIn(min = 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Label("Modelo")
+            BasicText(
+                settings.modelName ?: "Escolher",
+                Modifier.padding(top = 4.dp),
+                style = value.copy(color = if (settings.modelName == null) colors.soft else colors.text),
+            )
+        }
+        DiariGlassIcon(DiariGlassGlyph.ChevronRight, Modifier.size(20.dp), color = colors.soft)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KeyChoice(settings: Settings) {
     val scope = rememberCoroutineScope()
@@ -156,7 +182,12 @@ private fun KeyChoice(settings: Settings) {
         ) { open ->
             Column(Modifier.fillMaxWidth()) {
                 if (open) {
-                    SecretField(field, "Cola a chave aqui", value, ::save, Modifier.padding(top = 2.dp).fillMaxWidth().focusRequester(place))
+                    SecretField(
+                        field, "Cola a chave aqui", value, ::save,
+                        Modifier.padding(top = 10.dp).fillMaxWidth()
+                            .background(DiariTheme.colors.selection, RoundedCornerShape(16.dp))
+                            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp).focusRequester(place),
+                    )
                     if (changing) LaunchedEffect(Unit) { place.requestFocus() }
                 } else {
                     BasicText(
@@ -184,13 +215,13 @@ private fun KeyChoice(settings: Settings) {
             }
         }
         Fading(acts.ifEmpty { null }, key = { it.map { act -> act.first } }) { shown ->
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 shown.forEach { (name, act) -> Act(name) { act() } }
             }
         }
         Explained(
-            "A chave fica trancada neste celular. Com ela aqui, o que tu escreve sai do celular e vai, pelo OpenRouter, pro " +
-                (settings.modelName ?: "modelo que tu escolher") + ". Sem ela, nada sai.",
+            "A chave fica trancada neste celular. Ao terminar o dia ou pedir Mais fundo, o texto necessário vai pelo OpenRouter pro " +
+                (settings.modelName ?: "modelo que tu escolher") + ". Sem ela, o texto fica no celular.",
             Modifier.padding(top = 14.dp),
         )
     }
@@ -199,7 +230,7 @@ private fun KeyChoice(settings: Settings) {
 /** Something to do, written out. The touch reaches further than the word. */
 @Composable
 fun Act(name: String, modifier: Modifier = Modifier, onTap: () -> Unit) {
-    Label(name, modifier.tappable(name, onTap).padding(vertical = 12.dp))
+    Label(name, modifier.tappable(name, onTap).heightIn(min = 48.dp).padding(vertical = 12.dp))
 }
 
 /** Shows [value] while there is one, and makes and closes room for it softly. */
