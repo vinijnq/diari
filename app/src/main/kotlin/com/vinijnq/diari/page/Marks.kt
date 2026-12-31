@@ -8,9 +8,19 @@ import android.graphics.RectF
  * How a marked stretch looks at this moment.
  *
  * [dots] is how much of the dotted line is there, [open] how much of the highlight, and [gap] how many pixels the
- * lines under it have stepped aside. A stretch with no letters is only a place where an answer goes.
+ * lines under it have stepped aside. They part at [seam], the end of a sentence, and what was on the same line after it
+ * comes in with [settled]. A stretch with no letters is only a place where an answer goes.
  */
-data class MarkLook(val id: String, val from: Int, val to: Int, val dots: Float, val open: Float, val gap: Float)
+data class MarkLook(
+    val id: String,
+    val from: Int,
+    val to: Int,
+    val seam: Int,
+    val dots: Float = 0f,
+    val open: Float = 0f,
+    val gap: Float = 0f,
+    val settled: Float = 1f,
+)
 
 /** Draws the marks of a page and parts its lines, in the same pass as the letters. */
 internal class Marks(private val view: WritingView) {
@@ -30,7 +40,7 @@ internal class Marks(private val view: WritingView) {
 
     fun cutOf(mark: MarkLook): Float {
         val layout = view.layout ?: return 0f
-        val last = (if (mark.to > mark.from) mark.to - 1 else mark.to).coerceIn(0, layout.text.length)
+        val last = (mark.seam - 1).coerceIn(0, layout.text.length)
         return view.totalPaddingTop + layout.getLineBottom(layout.getLineForOffset(last)).toFloat()
     }
 
@@ -56,6 +66,10 @@ internal class Marks(private val view: WritingView) {
     inline fun inParts(canvas: Canvas, draw: () -> Unit) {
         val cuts = cuts()
         if (cuts.isEmpty()) return draw()
+        // The rest of a paragraph that was just parted has all its words in other places.
+        val settling = looks.filter { it.gap > 0f && it.settled < 1f }.mapNotNull { look ->
+            view.endOfBrokenParagraph(look.seam)?.let { Triple(cutOf(look), it, look.settled) }
+        }
         var top = -view.height.toFloat()
         var shift = 0f
         for (i in 0..cuts.size) {
@@ -63,7 +77,17 @@ internal class Marks(private val view: WritingView) {
             canvas.save()
             canvas.clipRect(0f, top + shift, view.width.toFloat(), bottom + shift)
             canvas.translate(0f, shift)
-            draw()
+            val new = settling.find { it.first == top }
+            if (new == null) {
+                draw()
+            } else {
+                val end = minOf(new.second, bottom)
+                canvas.saveLayerAlpha(0f, top, view.width.toFloat(), end, (new.third * 255).toInt())
+                draw()
+                canvas.restore()
+                canvas.clipRect(0f, end, view.width.toFloat(), bottom)
+                draw()
+            }
             canvas.restore()
             top = bottom
             shift += cuts.getOrNull(i)?.second ?: 0f

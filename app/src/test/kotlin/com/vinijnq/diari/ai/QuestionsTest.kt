@@ -34,9 +34,8 @@ class QuestionsTest {
     private val text = "Fui na feira cedo. Ela ficou quieta."
 
     private val good = FakeMind(
-        "leitura_do_dia" to """{"risco":false,"candidatas":[{"trecho":"ficou quieta","falta":"x","pergunta":"No dia 3 tu disse que ia falar. Falou?",
+        "leitura_do_dia" to """{"risco":false,"perguntas":[{"frase":2,"trecho":"ficou quieta","depois_da":2,"pergunta":"No dia 3 tu disse que ia falar. E aí?",
             "antigo":{"data":"2027-01-03","trecho":"eu falo com ela"}}]}""",
-        "escolha" to """{"escolhidas":[{"numero":1,"pergunta":"No dia 3 tu disse que ia falar. E aí?"}]}""",
         "mais_fundo" to """{"risco":false,"pergunta":"E o que tu quase disse?","antigo":null}""",
         "caderno" to """{"dias":[{"data":"2027-01-03","vai_fazer":["falar com ela"]},{"data":"2027-01-10","cenas":["feira"]}]}""",
     )
@@ -114,7 +113,7 @@ class QuestionsTest {
             diary.write(day, "Antes de tudo, acordei tarde e perdi o ônibus. $text", emptyList())
             diary.finish(true)
             settle(day, diary.open.text)
-            assertEquals(diary.open.text.indexOf("ficou quieta"), of(day).marks.single().start)
+            assertEquals(diary.open.text.indexOf("Ela ficou quieta"), of(day).marks.single().start)
             read()
             wait()
             assertEquals(listOf("Não falei."), of(day).marks.flatMap { it.turns }.map { it.answer })

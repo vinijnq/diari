@@ -29,22 +29,12 @@ class Reader(private val mind: Mind) {
         )
         if (found.optBoolean("risco")) return Read(emptyList(), care = true)
 
-        val drafts = found.optJSONArray("candidatas")?.objects().orEmpty()
-            .mapNotNull { draft(it, today, past) }
-            .distinctBy { it.range }
-        if (drafts.isEmpty()) return Read(emptyList(), care = false)
-
-        val verdict = mind.think(
-            Ask("escolha", Prompts.JUDGE, judgeRequest(today, past, drafts), Schemas.JUDGE, Effort.Medium),
-        )
-        val chosen = verdict.optJSONArray("escolhidas")?.objects().orEmpty().mapNotNull {
-            val draft = drafts.getOrNull(it.optInt("numero") - 1) ?: return@mapNotNull null
-            draft.copy(question = it.text("pergunta")?.asQuestion() ?: draft.question)
-        }
+        val sentences = sentencesOf(today.text)
         val marks = mutableListOf<Draft>()
-        for (draft in chosen) {
-            if (marks.size == MOST_MARKS) break
-            if (marks.none { it.range.first <= draft.range.last && draft.range.first <= it.range.last }) marks += draft
+        for (json in found.optJSONArray("perguntas")?.objects().orEmpty()) {
+            val draft = draft(json, today, sentences, past) ?: continue
+            // Two answers in one place would not know about each other.
+            if (marks.none { it.seam == draft.seam || it.range.first <= draft.range.last && draft.range.first <= it.range.last }) marks += draft
         }
         return Read(
             marks.sortedBy { it.range.first }.map {
@@ -53,6 +43,7 @@ class Reader(private val mind: Mind) {
                     quote = today.text.substring(it.range),
                     start = it.range.first,
                     turns = listOf(Turn(it.question, from = it.old?.first)),
+                    seam = Seam.of(today.text, it.seam),
                 )
             },
             care = false,
@@ -62,9 +53,9 @@ class Reader(private val mind: Mind) {
     class Next(val turn: Turn?, val care: Boolean)
 
     /** The next question under [mark], or none when this spot has given what it had. */
-    suspend fun deeper(today: DayText, mark: Mark, past: List<DayText>): Next {
+    suspend fun deeper(today: DayText, reading: Reading, mark: Mark, past: List<DayText>): Next {
         val next = mind.think(
-            Ask("mais_fundo", Prompts.DEEPER, deeperRequest(today, mark, past), Schemas.DEEPER, Effort.High),
+            Ask("mais_fundo", Prompts.DEEPER, deeperRequest(today, reading, mark, past), Schemas.DEEPER, Effort.High),
         )
         if (next.optBoolean("risco")) return Next(null, care = true)
         val question = next.text("pergunta")?.asQuestion() ?: return Next(null, care = false)
@@ -106,16 +97,41 @@ class Reader(private val mind: Mind) {
 
     private data class Draft(
         val range: IntRange,
-        val missing: String,
+        /** Where the answer goes. */
+        val seam: Int,
         val question: String,
         val old: Pair<LocalDate, String>?,
     )
 
-    private fun draft(json: JSONObject, today: DayText, past: List<DayText>): Draft? {
-        val range = json.text("trecho")?.let { findQuote(today.text, it) }?.let { today.text.trimmed(it) } ?: return null
+    private fun draft(json: JSONObject, today: DayText, sentences: List<Sentence>, past: List<DayText>): Draft? {
+        // It said itself that this one is not good enough.
+        if (!json.optBoolean("passa", true)) return null
+        val text = today.text
+        val numbered = json.number("frase")?.let { sentences.getOrNull(it - 1) }
+        val quoted = json.text("trecho")
+        // Small models get a number or a letter wrong. The words in the sentence they named, then anywhere, then all of it.
+        val words = quoted?.let { quote ->
+            numbered?.let { findQuote(text.substring(it.range), quote)?.let { at -> at.first + it.range.first..at.last + it.range.first } }
+                ?: findQuote(text, quote)
+        } ?: numbered?.range ?: return null
+        val range = thoughtAround(text, words)
+        val seam = seamFor(text, sentences, range, json.number("depois_da")) ?: return null
+        val support = json.number("apoio")?.let { sentences.getOrNull(it - 1) }?.takeIf { it != numbered }
+        // It would be answered before the page gets to what it is about.
+        if (support != null && support.range.first >= seam) return null
         val question = json.text("pergunta")?.asQuestion() ?: return null
+        val whole = sentences.first { it.range.last >= range.first }.range.first
+        val unsure = saysNotKnowing(text.substring(whole, seam))
+        if (unsure && support == null && ASKS_WHY.containsMatchIn(question)) return null
         val old = json.optJSONObject("antigo")?.let { checkOld(it, past) ?: return null }
-        return Draft(range, json.text("falta").orEmpty().tame(), question, old)
+        return Draft(range, seam, question, old)
+    }
+
+    /** After the sentence that was asked for, if it is in the same paragraph and not before the mark. If not, right after the mark. */
+    private fun seamFor(text: String, sentences: List<Sentence>, mark: IntRange, wanted: Int?): Int? {
+        val own = sentences.firstOrNull { it.end > mark.last } ?: return null
+        val asked = wanted?.let { sentences.getOrNull(it - 1) }?.takeIf { it.paragraph == own.paragraph && it.end >= own.end }
+        return seamFrom(text, (asked ?: own).end)
     }
 
     /** The day and the words, taken from the page itself. Null when they are not there. */
@@ -128,60 +144,55 @@ class Reader(private val mind: Mind) {
     }
 
     companion object {
-        private const val MOST_MARKS = 3
         private const val MOST_OLD_DAYS = 4
-        private const val LONGEST_MARK = 70
         private const val NOTEBOOK_LOOK = 160_000
 
-        /** A mark stays in one paragraph and is a few words, not a whole sentence. */
-        private fun String.trimmed(range: IntRange): IntRange? {
-            val line = indexOf('\n', range.first).let { if (it < 0) length else it }
-            var end = minOf(range.last + 1, line)
-            if (end - range.first > LONGEST_MARK) {
-                end = lastIndexOf(' ', range.first + LONGEST_MARK).takeIf { it > range.first } ?: (range.first + LONGEST_MARK)
-            }
-            return (range.first until end).takeIf { !it.isEmpty() }
-        }
-
-        /** Null for something that is not one short question to show on a page. */
+        /** Null for something that is not one short question to show on a page, and for the ones that fit any diary. */
         private fun String.asQuestion(): String? {
             val text = trim().trim('"', '“', '”', '*').replace(Regex("\\s+"), " ").replace(Regex(" ?— ?"), ", ")
-            return text.takeIf { it.length in 6..320 && it.count { c -> c == '?' } <= 2 }
+            return text.takeIf { it.length in 6..320 && it.count { c -> c == '?' } <= 2 && !WORN_OUT.containsMatchIn(it) }
         }
+
+        /** What a form or a therapist would ask, and the numbers of the sentences, which nobody else can see. */
+        private val WORN_OUT = Regex(
+            """(?<!\p{L})(?:como (?:tu|voc[êe]) se sentiu|(?:diz|revela) sobre (?:ti|tu|voc[êe])|(?:tu|voc[êe]) aprendeu com|significa pra (?:ti|voc[êe])|(?:faria|teria feito) (?:de )?diferente|mais te marcou|quer(?:ia)? (?:re)?lembrar|será que no fundo|frase \d+)|\[\d+]""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val ASKS_WHY = Regex(
+            """(?<!\p{L})(?:por ?qu[eê]|pq|motivo|raz[ãa]o|o que (?:te )?(?:fez|deixou|causou))(?!\p{L})""",
+            RegexOption.IGNORE_CASE,
+        )
 
         internal fun readRequest(today: DayText, past: List<DayText>) = buildString {
             old(past)
-            day("hoje", today)
+            numbered(today)
             if (today.answers.isNotEmpty()) append(answered(today))
+            val unsure = sentencesOf(today.text).withIndex().filter { saysNotKnowing(today.text.substring(it.value.range)) }
+            if (unsure.isNotEmpty()) {
+                append("Onde ela diz que não sabe: ").append(unsure.joinToString { "[${it.index + 1}]" })
+                append(". Se perguntar aí, precisa de \"apoio\".\n")
+            }
             append("Hoje é ").append(today.date.said()).append(".")
         }
 
-        private fun judgeRequest(today: DayText, past: List<DayText>, drafts: List<Draft>) = buildString {
-            // Only the older days that a question leans on, whole, so that each claim can be checked.
-            old(past.filter { day -> drafts.any { it.old?.first == day.date } })
-            day("hoje", today)
-            if (today.answers.isNotEmpty()) append(answered(today))
-            append("<candidatas>\n")
-            drafts.forEachIndexed { i, draft ->
-                append(i + 1).append(". marca em: \"").append(today.text.substring(draft.range)).append("\"\n")
-                append("   o que falta: ").append(draft.missing).append('\n')
-                append("   pergunta: ").append(draft.question).append('\n')
-                draft.old?.let { append("   dia antigo: ").append(it.first).append(", \"").append(it.second).append("\"\n") }
-            }
-            append("</candidatas>\n\nHoje é ").append(today.date.said()).append(".")
-        }
+        /** The two sentences after [seam]. */
+        private fun String.next(seam: Int): String =
+            sentencesOf(substring(seam)).take(2).joinToString(" ") { substring(seam + it.range.first, seam + it.end) }
 
-        private fun deeperRequest(today: DayText, mark: Mark, past: List<DayText>) = buildString {
+        private fun deeperRequest(today: DayText, reading: Reading, mark: Mark, past: List<DayText>) = buildString {
             old(past)
-            day("hoje", today)
-            val others = today.answers.filter { it !in mark.turns }
-            if (others.isNotEmpty()) append(answered(today.copy(answers = others)))
+            val places = reading.placesIn(today.text)
+            val seam = places.find { it.mark.id == mark.id }?.seam ?: today.text.length
+            append("<ate_aqui>\n").append(places.wovenUpTo(mark.id, today.text).trim().tame()).append("\n</ate_aqui>\n\n")
+            append("<logo_depois>\n").append(today.text.next(seam).ifEmpty { "O texto acaba aqui." }.tame()).append("\n</logo_depois>\n\n")
             append("<este_ponto marca=\"").append(mark.quote.tame()).append("\">\n")
             mark.turns.forEachIndexed { i, turn ->
                 append("pergunta ").append(i + 1).append(": ").append(turn.question).append('\n')
                 append("ela respondeu: ").append(turn.answer.trim().tame()).append('\n')
             }
-            append("</este_ponto>\n\nHoje é ").append(today.date.said()).append(". ")
+            append("</este_ponto>\n\n")
+            if (saysNotKnowing(mark.turns.last().answer)) append("Ela disse que não sabe: dá uma coisa concreta de onde puxar, ou para.\n")
+            append("Hoje é ").append(today.date.said()).append(". ")
             append("Ela já respondeu ").append(mark.turns.size).append(" nesse ponto e pediu pra ir mais fundo.")
         }
 
@@ -220,6 +231,19 @@ class Reader(private val mind: Mind) {
             append(day.text.trim().tame()).append("\n</dia>\n\n")
         }
 
+        /** Today with a number before each sentence, so that a place on the page is only a number. */
+        private fun StringBuilder.numbered(day: DayText) {
+            append("<dia qual=\"hoje\" data=\"").append(day.date).append("\" semana=\"")
+                .append(day.date.weekday.lowercase()).append("\">\n")
+            var paragraph = 0
+            sentencesOf(day.text).forEachIndexed { i, it ->
+                if (i > 0) append(if (it.paragraph == paragraph) "\n" else "\n\n")
+                paragraph = it.paragraph
+                append('[').append(i + 1).append("] ").append(day.text.substring(it.range).tame())
+            }
+            append("\n</dia>\n\n")
+        }
+
         private fun answered(day: DayText) = buildString {
             append("<respondidas data=\"").append(day.date).append("\">\n")
             for (turn in day.answers) {
@@ -255,6 +279,7 @@ internal fun String.tame(): String = replace('<', '‹').replace('>', '›')
 internal object Schemas {
     private fun type(name: String) = JSONObject().put("type", name)
     private val text get() = type("string")
+    private val number get() = type("integer")
     private val texts get() = list(text)
     private fun list(of: JSONObject) = type("array").put("items", of)
     private fun orNull(of: JSONObject) = JSONObject().put("anyOf", JSONArray().put(of).put(type("null")))
@@ -268,13 +293,16 @@ internal object Schemas {
     val READ = thing(
         "leitura" to text,
         "risco" to type("boolean"),
-        "candidatas" to list(thing("trecho" to text, "falta" to text, "pergunta" to text, "antigo" to old)),
+        "perguntas" to list(
+            thing(
+                "frase" to number, "trecho" to text, "falta" to text, "apoio" to orNull(number), "depois_da" to number,
+                "pergunta" to text, "resposta" to text, "antigo" to old, "passa" to type("boolean"),
+            ),
+        ),
     )
-    val JUDGE = thing(
-        "julgamento" to texts,
-        "escolhidas" to list(thing("numero" to type("integer"), "pergunta" to text)),
+    val DEEPER = thing(
+        "leitura" to text, "risco" to type("boolean"), "resposta" to orNull(text), "pergunta" to orNull(text), "antigo" to old,
     )
-    val DEEPER = thing("leitura" to text, "risco" to type("boolean"), "pergunta" to orNull(text), "antigo" to old)
     val CHOOSE = thing("leitura" to text, "dias" to list(thing("data" to text, "porque" to text)))
     val NOTE = thing(
         "dias" to list(

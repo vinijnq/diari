@@ -87,6 +87,41 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
     /** Where the line that [mark] ends on is over, as if nothing had stepped aside. */
     fun cutOf(mark: MarkLook): Float = marks.cutOf(mark)
 
+    /** Where the page goes to a new line only on the screen, and what is really written there. */
+    private val breaks = HashMap<Int, Char>()
+
+    /**
+     * Shows a new paragraph at each of [places], which are spaces between two sentences, so an answer can stand there.
+     * Only a page that rests has them. They are never in what [onWrite] gets.
+     */
+    fun breakAt(places: Set<Int>) {
+        val wanted = if (writable) emptySet() else places.filter { it in 0 until length() }.toSet()
+        if (wanted == breaks.keys) return
+        filling = true
+        val page = text
+        for (at in breaks.keys - wanted) breaks.remove(at)?.let { page.replace(at, at + 1, it.toString()) }
+        for (at in wanted - breaks.keys) if (page[at] != '\n') {
+            breaks[at] = page[at]
+            page.replace(at, at + 1, "\n")
+        }
+        rhythm.set(page, 0, page.length)
+        filling = false
+    }
+
+    /** What he wrote, whatever the screen shows. */
+    private fun words(): String {
+        if (breaks.isEmpty()) return text.toString()
+        return StringBuilder(text).apply { breaks.forEach { (at, letter) -> setCharAt(at, letter) } }.toString()
+    }
+
+    /** Where the last line of the paragraph after a break at [seam] is over. Null when there was no break. */
+    internal fun endOfBrokenParagraph(seam: Int): Float? {
+        val layout = layout ?: return null
+        val at = breaks.keys.find { it >= seam && layout.text.substring(seam, it).isBlank() } ?: return null
+        val end = layout.text.indexOf('\n', at + 1).let { if (it < 0) layout.text.length else it }
+        return totalPaddingTop + layout.getLineBottom(layout.getLineForOffset(end)).toFloat()
+    }
+
     /** How tall the text is by itself, whatever height the view was given. */
     fun heightOfText(width: Int): Int {
         if (layout?.width != width - totalPaddingLeft - totalPaddingRight) {
@@ -197,6 +232,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         val page = SpannableStringBuilder(text)
         for (at in pauses) if (at in 1..page.length) page.markPause(at)
         rhythm.set(page, 0, page.length)
+        breaks.clear()
         setText(page, BufferType.EDITABLE)
         setSelection(length())
         filling = false
@@ -208,7 +244,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
         if (page.isEmpty() || page.last() != '\n' || page.hasPause(page.length)) return
         page.markPause(page.length)
         rhythm.set(page, page.length, page.length)
-        onWrite(page.toString(), page.pauses())
+        onWrite(words(), page.pauses().filter { it - 1 !in breaks })
     }
 
     fun rest() {
@@ -224,6 +260,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
 
     fun write(offset: Int? = null) {
         writable = true
+        breakAt(emptySet())
         isFocusable = true
         isFocusableInTouchMode = true
         if (offset != null) setSelection(offset.coerceIn(0, length()))
@@ -401,7 +438,7 @@ class WritingView(context: Context) : EditText(context, null, 0, 0) {
                 pauseAt = -1
             }
             if (paragraphsChange) rhythm.set(s, from, to)
-            onWrite(s.toString(), s.pauses())
+            onWrite(words(), s.pauses())
         }
     }
 }

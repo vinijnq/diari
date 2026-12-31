@@ -11,7 +11,7 @@ data class Turn(
 )
 
 /**
- * A stretch of the page and the questions it opened, one under the other.
+ * A whole thought of the page and the questions it opened, one under the other.
  *
  * [start] is where [quote] was the last time anyone looked. The text can change after that, so it is only a hint.
  */
@@ -22,8 +22,27 @@ data class Mark(
     val turns: List<Turn>,
     /** The AI has nothing else to ask here. */
     val done: Boolean = false,
+    /** Null in what was saved before answers had a place of their own. */
+    val seam: Seam? = null,
 ) {
     val isAnswered: Boolean get() = turns.any { it.answer.isNotBlank() }
+}
+
+/**
+ * Where the answers of a mark go: after the words [after], which were at [at] the last time anyone looked.
+ *
+ * It is always the end of a sentence, so that with the questions gone the page still reads as one text.
+ */
+data class Seam(val after: String, val at: Int) {
+    companion object {
+        private const val WORDS = 16
+
+        /** The one that is at [at] in [text]. */
+        fun of(text: String, at: Int): Seam {
+            val line = text.lastIndexOf('\n', at - 1) + 1
+            return Seam(text.substring(maxOf(line, at - WORDS), at), at)
+        }
+    }
 }
 
 /** What the AI made of one day. Everything he wrote in it is in the answers and nowhere else. */
@@ -37,22 +56,58 @@ data class Reading(
     val care: Boolean = false,
 )
 
-/** Where a mark is on the page as it is now. An empty [range] is an answer whose words are gone from the text. */
-data class Place(val mark: Mark, val range: IntRange)
+/**
+ * Where a mark is on the page as it is now, and [seam], where its answers go.
+ *
+ * An empty [range] is an answer whose words are gone from the text.
+ */
+data class Place(val mark: Mark, val range: IntRange, val seam: Int)
 
-/** Finds each mark in [text]. One without an answer goes away with its words. One with an answer never does. */
+/**
+ * Finds each mark in [text], in the order they are read. One without an answer goes away with its words. One with an
+ * answer never does.
+ */
 fun Reading.placesIn(text: String): List<Place> = marks.mapNotNull { mark ->
-    val at = text.nearest(mark.quote, mark.start)
-    when {
-        at != null -> Place(mark, at until at + mark.quote.length)
-        !mark.isAnswered -> null
-        else -> {
-            // The end of the paragraph where it used to be.
-            val end = text.indexOf('\n', mark.start.coerceIn(0, text.length)).let { if (it < 0) text.length else it }
-            Place(mark, IntRange(end, end - 1))
-        }
+    val range = text.trace(mark.quote, mark.start)?.let { thoughtAround(text, it) }
+    if (range == null && !mark.isAnswered) return@mapNotNull null
+    // Without its words, the end of the paragraph where it used to be.
+    val near = range?.let { it.last + 1 }
+        ?: text.indexOf('\n', mark.start.coerceIn(0, text.length)).let { if (it < 0) text.length else it }
+    val kept = mark.seam?.let { text.nearest(it.after, it.at - it.after.length)?.plus(it.after.length) }
+    val seam = seamFrom(text, if (kept != null && (range == null || kept > near)) kept else near)
+    Place(mark, range ?: IntRange(seam, seam - 1), seam)
+}.sortedWith(compareBy({ it.seam }, { it.range.first }))
+
+/** The mark as [text] has it now, so that the next change is looked for from here. */
+fun Place.settledIn(text: String): Mark = mark.copy(
+    quote = if (range.isEmpty()) mark.quote else text.substring(range),
+    start = range.first,
+    seam = Seam.of(text, seam),
+)
+
+/** The page down to the answers of [mark], with every answer in its place and no question: what he will read later. */
+fun List<Place>.wovenUpTo(mark: String, text: String): String = buildString {
+    var at = 0
+    for (place in this@wovenUpTo) {
+        append(text, at, place.seam)
+        at = place.seam
+        for (turn in place.mark.turns) if (turn.answer.isNotBlank()) append('\n').append(turn.answer.trim())
+        if (place.mark.id == mark) break
     }
-}.sortedBy { it.range.first }
+}
+
+/** What was marked, or, when a word in it was fixed, the half of it that is still the same. */
+private fun String.trace(quote: String, hint: Int): IntRange? {
+    nearest(quote, hint)?.let { return it until it + quote.length }
+    val middle = quote.indexOf(' ', quote.length / 2)
+    if (middle < HALF || quote.length - middle < HALF) return null
+    return listOf(0 to quote.take(middle), middle to quote.substring(middle)).firstNotNullOfOrNull { (at, half) ->
+        nearest(half, hint + at)?.let { it until it + half.length }
+    }
+}
+
+/** Fewer letters than this could be anywhere. */
+private const val HALF = 12
 
 /** The same words can be on the page more than once: the ones closest to [hint] are the marked ones. */
 private fun String.nearest(quote: String, hint: Int): Int? {

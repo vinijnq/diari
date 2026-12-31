@@ -46,6 +46,8 @@ class ReadingFiles(private val folder: File) {
                     .put("trecho", mark.quote)
                     .put("inicio", mark.start)
                     .put("terminou", mark.done)
+                    .put("depoisDe", mark.seam?.after ?: JSONObject.NULL)
+                    .put("entraEm", mark.seam?.at ?: JSONObject.NULL)
                     .put("perguntas", JSONArray(mark.turns.map { turn ->
                         JSONObject()
                             .put("pergunta", turn.question)
@@ -64,6 +66,7 @@ class ReadingFiles(private val folder: File) {
                         quote = mark.getString("trecho"),
                         start = mark.getInt("inicio"),
                         done = mark.optBoolean("terminou"),
+                        seam = mark.text("depoisDe")?.let { Seam(it, mark.optInt("entraEm")) },
                         turns = mark.getJSONArray("perguntas").objects().map {
                             Turn(it.getString("pergunta"), it.getString("resposta"), dateOf(it.text("dia")))
                         },
@@ -84,6 +87,13 @@ internal fun JSONArray.strings(): List<String> =
 
 /** Null for what is missing, for a JSON null and for something that is not text. */
 internal fun JSONObject.text(name: String): String? = opt(name) as? String
+
+/** A number, also when it comes as text or in brackets. */
+internal fun JSONObject.number(name: String): Int? = when (val it = opt(name)) {
+    is Number -> it.toInt()
+    is String -> Regex("\\d+").find(it)?.value?.toIntOrNull()
+    else -> null
+}
 
 internal fun dateOf(text: String?): LocalDate? = text?.let { runCatching { LocalDate.parse(it.trim()) }.getOrNull() }
 

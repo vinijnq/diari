@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
 import com.vinijnq.diari.ai.FakeMind
 import com.vinijnq.diari.ai.Mind
 import com.vinijnq.diari.ai.Trouble
@@ -31,12 +32,10 @@ import org.robolectric.annotation.Config
 
 class AppWithFakeMind : DiariApplication() {
     var mind: Mind = FakeMind(
-        "leitura_do_dia" to """{"risco":false,"candidatas":[
-            {"trecho":"caminho mais longo","falta":"x","pergunta":"O que tinha nesse caminho?","antigo":null},
-            {"trecho":"uma história","falta":"x","pergunta":"Em que parte da história vocês riram?","antigo":null}]}""",
-        "escolha" to """{"escolhidas":[{"numero":1,"pergunta":"O que tinha nesse caminho que fez tu não querer chegar logo?"},
-            {"numero":2,"pergunta":"Em que parte da história vocês riram?"}]}""",
-        "mais_fundo" to """{"risco":false,"pergunta":"E de noite, quando ela ligou, tu contou desse caminho?","antigo":null}""",
+        "leitura_do_dia" to """{"risco":false,"perguntas":[
+            {"frase":1,"trecho":"caminho mais longo","depois_da":1,"pergunta":"O que tinha nesse caminho que fez tu não querer chegar logo?"},
+            {"frase":4,"trecho":"uma história","depois_da":4,"pergunta":"O que ela conta diferente cada vez que conta essa história?"}]}""",
+        "mais_fundo" to """{"risco":false,"pergunta":"E quem mais tava passando ali?","antigo":null}""",
         "caderno" to """{"dias":[]}""",
     )
 
@@ -58,6 +57,13 @@ class QuestionPageTest {
         else -> emptyList()
     }
     private val page get() = views().first { it.text.toString().startsWith("Saí") }
+
+    /** The page parts after the sentence, and that is only on the screen. */
+    private fun assertParted(parted: Boolean) {
+        assertEquals(if (parted) written.replace("nenhum. Tava", "nenhum.\nTava") else written, page.text.toString())
+        app.diary.flush()
+        assertEquals(written, app.diary.open.text)
+    }
 
     private fun type(text: String) = rule.runOnUiThread {
         val keyboard = checkNotNull(views().single { it.writable }.onCreateInputConnection(EditorInfo()))
@@ -139,6 +145,11 @@ class QuestionPageTest {
 
         tap("caminho mais longo")
         shot("ia-pergunta")
+        assertParted(true)
+        rule.onNodeWithText("O que tinha", substring = true).performClick()
+        rule.waitForIdle()
+        assertParted(false)
+        tap("caminho mais longo")
         // Typing here once never let the page rest. Each wait only ends if it does.
         type("Uma rua de pedra que quase ninguém usa. ")
         rule.waitForIdle()
@@ -154,9 +165,14 @@ class QuestionPageTest {
         rule.waitForIdle()
 
         // The question goes away and both answers stay.
-        rule.onNodeWithText("E de noite", substring = true).performClick()
+        rule.onNodeWithText("E quem mais", substring = true).performClick()
         rule.waitForIdle()
         shot("ia-guardada")
+        assertParted(true)
+        // Coming back to the app on a page like this once wrote on it.
+        rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+        assertParted(true)
         assertEquals(listOf("Uma rua de pedra que quase ninguém usa. Dá pra ouvir a lagoa de lá.", "Não contei.", ""), answers())
         assertFalse(views().any { it.writable })
 
@@ -164,8 +180,8 @@ class QuestionPageTest {
         tap("uma história")
         shot("ia-outra")
         assertTrue(views().single { it.writable } !== page)
-        type("Na parte do ")
-        assertEquals("Na parte do ", answers().last())
+        type("Ela sempre muda ")
+        assertEquals("Ela sempre muda ", answers().last())
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
 
