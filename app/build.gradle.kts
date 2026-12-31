@@ -83,6 +83,9 @@ dependencies {
     implementation(libs.androidx.compose.animation)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.activity.compose)
+    // Only source capture and refractive glass; no Material integration modules.
+    implementation(libs.haze.core)
+    implementation(libs.haze.glass)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

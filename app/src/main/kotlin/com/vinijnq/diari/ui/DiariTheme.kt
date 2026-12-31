@@ -21,7 +21,12 @@ data class DiariColors(
     val ai: Color,
     val aiWash: Color,
     val dark: Boolean,
-)
+) {
+    /** Opaque base when a safe backdrop is unavailable. Paper and the AI's green stay unchanged. */
+    val glassSurface: Color get() = if (dark) Color(0xFF232325) else Color(0xFFF6F5F2)
+    val glassContent: Color get() = text
+    val glassOutline: Color get() = if (dark) Color(0xFF49494D) else Color(0xFFD4D2CF)
+}
 
 private val LightColors = DiariColors(
     background = Color(0xFFFCFCFB),

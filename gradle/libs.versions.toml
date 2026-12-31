@@ -5,8 +5,11 @@ composeBom = "2026.12.00"
 activity = "1.13.1"
 junit = "4.13.2"
 robolectric = "4.18.1"
+haze = "2.3.0"
 
 [libraries]
+haze-core = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-glass = { module = "dev.chrisbanes.haze:haze-glass", version.ref = "haze" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-animation = { module = "androidx.compose.animation:animation" }
