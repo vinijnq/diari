@@ -8,7 +8,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -23,6 +32,7 @@ import androidx.compose.ui.test.performTouchInput
 import com.vinijnq.diari.diary.Page
 import com.vinijnq.diari.diary.PageFiles
 import com.vinijnq.diari.page.WritingView
+import com.vinijnq.diari.ui.DiariTheme
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -146,6 +156,8 @@ class PageTest {
         shot("glass-encerrado")
 
         rule.onNodeWithContentDescription("Abrir calendário").performClick()
+        rule.onNodeWithText("Calendário").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Ver lista de dias").performClick()
         rule.onNodeWithText("O que passou, passou.").performClick()
         rule.waitForIdle()
         assertTrue(views().any { it.text.toString() == "O que passou, passou." && !it.writable })
@@ -165,6 +177,37 @@ class PageTest {
         rule.onNodeWithText("O que passou, passou.").performClick()
         rule.waitForIdle()
         assertEquals("Eu escrevi hoje.", saved?.text)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h600dp-xxhdpi")
+    fun `glass navigation remains usable at large type and a short viewport`() {
+        val app = rule.activity.application as DiariApplication
+        // Compose large-text layout and the space left above an IME; Robolectric does not run a real keyboard.
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                    DiariTheme {
+                        Box(Modifier.fillMaxWidth().height(380.dp)) {
+                            DiariApp(app.diary, app.questions, app.settings, app::deleteDay)
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        type("Ainda escrevo do meu jeito.")
+        rule.waitForIdle()
+        val hit = 48 * rule.activity.resources.displayMetrics.density - 1f
+        for (label in listOf("Ditar no celular", "Abrir calendário", "Procurar no diário", "Terminar o dia", "Ajustes")) {
+            val node = rule.onNodeWithContentDescription(label).assertIsDisplayed()
+            val bounds = node.fetchSemanticsNode().boundsInRoot
+            assertTrue("$label deve ter pelo menos 48 dp de largura", bounds.width >= hit)
+            assertTrue("$label deve ter pelo menos 48 dp de altura", bounds.height >= hit)
+        }
+        assertEquals("Ainda escrevo do meu jeito.", saved?.text)
+        shot("glass-large-type")
     }
 
     @Test

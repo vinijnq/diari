@@ -3,6 +3,7 @@ package com.vinijnq.diari.ui.glass
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import com.vinijnq.diari.ui.diariColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,13 +26,24 @@ class DiariGlassTest {
     }
 
     @Test fun `paper tint supports readable control ink on contrasting backdrops`() {
-        val lightInk = Color(0xFF18181A)
-        val darkInk = Color(0xFFE6E5E1)
-        val lightTint = Color(0xFFF6F5F2).copy(alpha = glassTintAlpha(false))
-        val darkTint = Color(0xFF232325).copy(alpha = glassTintAlpha(true))
-        // Conservative compositing test, independent of Haze's additional blur and tone curves.
-        assertTrue(contrast(lightInk, lightTint.compositeOver(Color.Black)) >= 4.5)
-        assertTrue(contrast(darkInk, darkTint.compositeOver(Color.White)) >= 4.5)
+        for (dark in listOf(false, true)) {
+            val colors = diariColors(dark)
+            val tint = colors.glassSurface.copy(alpha = glassTintAlpha(dark))
+            val adverse = if (dark) Color.White else Color.Black
+            // Conservative tint-only comparison, independent of Haze's blur and tone curves.
+            assertTrue(contrast(colors.glassContent, tint.compositeOver(adverse)) >= 4.5)
+            assertTrue(contrast(colors.glassContent, colors.glassSurface) >= 4.5)
+        }
+    }
+
+    @Test fun `warm paper ink and amber marks are accessible in both themes`() {
+        for (dark in listOf(false, true)) {
+            val colors = diariColors(dark)
+            assertTrue(contrast(colors.text, colors.background) >= 4.5)
+            assertTrue(contrast(colors.soft, colors.background) >= 4.5)
+            assertTrue(contrast(colors.ai, colors.background) >= 4.5)
+            assertTrue(contrast(colors.ai, colors.aiWash) >= 4.5)
+        }
     }
 
     private fun contrast(a: Color, b: Color): Double {

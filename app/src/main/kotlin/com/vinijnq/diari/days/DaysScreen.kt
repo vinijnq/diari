@@ -91,6 +91,7 @@ fun DaysScreen(
     onSettings: () -> Unit,
     onBack: (() -> Unit)? = null,
     focusSearch: Boolean = false,
+    initialCalendar: Boolean = false,
 ) {
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
@@ -101,7 +102,7 @@ fun DaysScreen(
     val results = rememberLazyListState()
     val fieldFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    var calendar by rememberSaveable { mutableStateOf(false) }
+    var calendar by rememberSaveable(initialCalendar) { mutableStateOf(initialCalendar) }
     LaunchedEffect(focusSearch) {
         if (focusSearch) {
             calendar = false

@@ -81,6 +81,7 @@ internal fun DiariApp(
     var traveling by remember { mutableStateOf(today) }
     val search = rememberTextFieldState()
     var focusSearch by rememberSaveable { mutableStateOf(false) }
+    var openCalendar by rememberSaveable { mutableStateOf(false) }
     // The day opened from the search, and where in it the words are.
     var found by remember { mutableStateOf<Pair<LocalDate, IntRange>?>(null) }
     // Where the way back from the settings leads.
@@ -133,17 +134,19 @@ internal fun DiariApp(
             when (shown) {
                 Place.Pages -> HorizontalPager(pager, key = { days[it].toEpochDay() }) { index ->
                     val date = days[index]
-                    fun openDays(find: Boolean) {
+                    fun openDays(find: Boolean, calendar: Boolean = false) {
                         traveling = date
                         writing.rest()
                         found = null
                         focusSearch = find
+                        openCalendar = calendar
                         if (!find) search.clearText()
                         place = Place.Days
                     }
                     val actions = PageActions(
                         date = date,
                         onDays = { openDays(false) },
+                        onCalendar = { openDays(false, calendar = true) },
                         onSearch = { openDays(true) },
                         onSettings = openSettings,
                         onToday = if (date == today) null else ({ found = null; openDay(today) }),
@@ -201,6 +204,7 @@ internal fun DiariApp(
                     onSettings = openSettings,
                     onBack = { place = Place.Pages },
                     focusSearch = focusSearch,
+                    initialCalendar = openCalendar,
                 )
 
                 Place.Settings -> SettingsScreen(

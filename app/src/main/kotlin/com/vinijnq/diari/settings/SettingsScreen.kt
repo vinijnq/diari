@@ -220,8 +220,8 @@ private fun KeyChoice(settings: Settings) {
             }
         }
         Explained(
-            "A chave fica trancada neste celular. Ao terminar o dia ou pedir Mais fundo, o texto necessário vai pelo OpenRouter pro " +
-                (settings.modelName ?: "modelo que tu escolher") + ". Sem ela, o texto fica no celular.",
+            "A chave fica trancada neste celular. Ao terminar o dia ou pedir Mais fundo, o texto do diário vai pelo OpenRouter pro " +
+                (settings.modelName ?: "modelo que tu escolher") + ". A leitura pode incluir dias anteriores inteiros. Sem chave, o texto fica no celular.",
             Modifier.padding(top = 14.dp),
         )
     }

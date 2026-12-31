@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,7 @@ import java.time.LocalDate
 data class PageActions(
     val date: LocalDate,
     val onDays: () -> Unit,
+    val onCalendar: () -> Unit,
     val onSearch: () -> Unit,
     val onSettings: () -> Unit,
     val onToday: (() -> Unit)? = null,
@@ -124,8 +126,11 @@ internal fun PageBottomBar(
         Row(
             Modifier.weight(1f)
                 .height(48.dp)
-                .chromeClick("Ver os dias", presses, actions.onDays)
-                .semantics { contentDescription = "Abrir calendário" }
+                .chromeClick("Abrir calendário", presses, actions.onCalendar)
+                .semantics {
+                    contentDescription = "Abrir calendário"
+                    stateDescription = "${actions.date.dayOfMonth} de ${actions.date.monthName} de ${actions.date.year}"
+                }
                 .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
@@ -176,7 +181,7 @@ private fun PageIcon(
 ) {
     val colors = DiariTheme.colors
     val ink = when {
-        settled -> colors.ai
+        settled -> colors.glassContent.copy(alpha = 0.88f)
         onTap == null -> colors.glassContent.copy(alpha = 0.40f)
         else -> colors.glassContent
     }
