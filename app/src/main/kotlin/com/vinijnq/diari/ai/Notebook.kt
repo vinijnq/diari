@@ -9,22 +9,31 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** What the AI wrote down about one day, only to find that day again. Nothing it says is ever shown or quoted. */
+/**
+ * What the AI wrote down about one day, only to find that day again. Nothing it says is ever shown or quoted. Of the
+ * [people], only the names and who they are, because those are words of the page.
+ */
 data class Note(
     val scenes: List<String> = emptyList(),
-    val people: List<String> = emptyList(),
+    val people: List<Someone> = emptyList(),
     val open: List<String> = emptyList(),
     val plans: List<String> = emptyList(),
     val changes: List<String> = emptyList(),
 ) {
     fun lines(): String = listOf(
-        "cenas" to scenes, "pessoas" to people, "aberto" to open, "vai fazer" to plans, "mudou" to changes,
+        "cenas" to scenes, "pessoas" to people.map(Someone::line), "aberto" to open, "vai fazer" to plans, "mudou" to changes,
     ).filter { it.second.isNotEmpty() }.joinToString("\n") { (name, items) -> "$name: ${items.joinToString("; ")}" }
 
     companion object {
         fun from(json: JSONObject): Note {
             fun list(name: String) = json.optJSONArray(name)?.strings().orEmpty().map(String::tame)
-            return Note(list("cenas"), list("pessoas"), list("aberto"), list("vai_fazer"), list("mudou"))
+            return Note(list("cenas"), people(json), list("aberto"), list("vai_fazer"), list("mudou"))
+        }
+
+        private fun people(json: JSONObject): List<Someone> = json.optJSONArray("pessoas")?.objects().orEmpty().mapNotNull { one ->
+            fun words(name: String) = one.text(name)?.trim()?.ifEmpty { null }?.tame()
+            val name = words("nome") ?: words("como") ?: return@mapNotNull null
+            Someone(name, words("como") ?: name, words("quem"), words("houve").orEmpty())
         }
     }
 }
@@ -39,6 +48,9 @@ class Notebook(private val folder: File) {
 
     /** The note of a day, even if he answered more questions since. Null when there is none. */
     fun read(date: LocalDate): Note? = load(date)?.let(Note::from)
+
+    fun all(): Map<LocalDate, Note> =
+        folder.list().orEmpty().mapNotNull(::dateOfJson).mapNotNull { date -> read(date)?.let { date to it } }.toMap()
 
     /** False when the note is missing or was made from other [words] than the ones there are now. */
     fun isCurrent(date: LocalDate, words: String): Boolean = load(date)?.text("feitoDe") == words.fingerprint()
@@ -59,7 +71,9 @@ class Notebook(private val folder: File) {
             .put("diari", VERSION)
             .put("feitoDe", words.fingerprint())
             .put("cenas", JSONArray(note.scenes))
-            .put("pessoas", JSONArray(note.people))
+            .put("pessoas", JSONArray(note.people.map {
+                JSONObject().put("nome", it.name).put("como", it.called).put("quem", it.who ?: JSONObject.NULL).put("houve", it.event)
+            }))
             .put("aberto", JSONArray(note.open))
             .put("vai_fazer", JSONArray(note.plans))
             .put("mudou", JSONArray(note.changes))
@@ -77,6 +91,6 @@ class Notebook(private val folder: File) {
 
     private companion object {
         /** Goes up when the notes are asked for in another way, and then all of them are made again. */
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }

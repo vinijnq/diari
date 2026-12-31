@@ -195,6 +195,22 @@ class PinsTest {
     }
 
     @Test
+    fun `what was going to happen and was not told asks for a week and then only waits`() {
+        val pins = listOf("a" to fourth, "b" to null, "c" to fourth.plusDays(1)).map { (id, due) -> Pin(id, second, id, due, Choice.Yes) }
+        PinFiles(File(temp.root, "pins")).write(second, DayPins(pins))
+        evening(fourth.plusDays(1), "Nada.", nothing) {
+            fun untold(day: LocalDate) = this.pins.untoldOn(day).map { it.id }
+            assertEquals("not on the day itself", emptyList<String>(), untold(fourth))
+            assertEquals(listOf("a"), untold(fourth.plusDays(1)))
+            assertEquals(listOf("c", "a"), untold(fourth.plusDays(7)))
+            assertEquals(listOf("c"), untold(fourth.plusDays(8)))
+            this.pins.end(pins[2])
+            assertEquals(emptyList<String>(), untold(fourth.plusDays(8)))
+            assertEquals("still in the list", 2, this.pins.open.size)
+        }
+    }
+
+    @Test
     fun `the days ahead are written out`() {
         evening(second, before, nothing)
         assertTrue(asked.single().user.contains("2027-02-15, segunda; 2027-02-16, terça."))

@@ -28,6 +28,8 @@ fun Field(
     style: TextStyle,
     modifier: Modifier = Modifier,
     hintColor: Color = Color.Unspecified,
+    /** Words of his own and not something to look for. */
+    writes: Boolean = false,
 ) {
     val colors = DiariTheme.colors
     BasicTextField(
@@ -37,8 +39,8 @@ fun Field(
         lineLimits = TextFieldLineLimits.SingleLine,
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.None,
-            autoCorrectEnabled = false,
-            imeAction = ImeAction.Search,
+            autoCorrectEnabled = writes,
+            imeAction = if (writes) ImeAction.Done else ImeAction.Search,
         ),
         cursorBrush = SolidColor(colors.text),
         decorator = { inner -> Hinted(state, hint, style, inner, hintColor) },

@@ -90,6 +90,17 @@ fun PinLines(pins: Pins, date: LocalDate, today: LocalDate, onPin: (Pin) -> Unit
     }
 }
 
+/** On a page still blank: what was going to happen, did not get told, and may be where today begins. */
+@Composable
+fun UntoldPins(pins: List<Pin>, today: LocalDate, onPin: (Pin) -> Unit) = Column(Modifier.padding(horizontal = Rhythm.margin)) {
+    for (pin in pins) key(pin.id) {
+        PinRow(DiariGlassGlyph.Pin, DiariTheme.colors.ai, onTap = { onPin(pin) }) {
+            Quote(pin.quote, soft = true)
+            About("${pin.due?.dueFrom(today).orEmpty()} Como foi?")
+        }
+    }
+}
+
 /** A pin that is still open, for the list of days. [lead] is the column of the day numbers. */
 @Composable
 fun OpenPinLine(pin: Pin, today: LocalDate, modifier: Modifier, lead: Dp, onTap: () -> Unit) =
@@ -130,6 +141,7 @@ fun PinSheet(pins: Pins, pin: Pin, today: LocalDate, onDismiss: () -> Unit, onSh
 private fun LocalDate.dueFrom(today: LocalDate): String = when {
     this == today -> "É hoje."
     this == today.plusDays(1) -> "É amanhã."
+    this == today.minusDays(1) -> "Era ontem."
     this > today -> "É ${weekdayFrom(today)}."
     else -> "Era ${weekdayFrom(today)}."
 }

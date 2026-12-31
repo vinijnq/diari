@@ -36,6 +36,10 @@ import com.vinijnq.diari.ai.Pin
 import com.vinijnq.diari.ai.Questions
 import com.vinijnq.diari.ai.findQuote
 import com.vinijnq.diari.days.DaysScreen
+import com.vinijnq.diari.days.PeopleScreen
+import com.vinijnq.diari.days.PersonScreen
+import com.vinijnq.diari.days.Reread
+import com.vinijnq.diari.days.RereadSheet
 import com.vinijnq.diari.diary.Diary
 import com.vinijnq.diari.page.DayHeader
 import com.vinijnq.diari.page.OpenDayPage
@@ -59,7 +63,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Place { Pages, Days, Settings, Models }
+private enum class Place { Pages, Days, People, Person, Settings, Models }
 
 /**
  * The app's root. It opens on today's page, ready to write.
@@ -92,6 +96,12 @@ internal fun DiariApp(
     var calendar by rememberSaveable { mutableStateOf(false) }
     // The day opened from the search, and where in it the words are.
     var found by remember { mutableStateOf<Pair<LocalDate, IntRange>?>(null) }
+    // What he is reading again at random, the days that already came up, and whether he is choosing it now.
+    var reread by remember { mutableStateOf<Reread?>(null) }
+    val cameUp = remember { mutableSetOf<LocalDate>() }
+    var choosing by remember { mutableStateOf(false) }
+    // One of the names of the person whose days are on the screen.
+    var person by rememberSaveable { mutableStateOf("") }
     // The pin whose sheet is up.
     var pinned by remember { mutableStateOf<Pin?>(null) }
     // Where the way back from the settings leads.
@@ -106,6 +116,7 @@ internal fun DiariApp(
         traveling = days[pager.currentPage]
         writing.rest()
         found = null
+        reread = null
         search.clearText()
         place = Place.Days
     }
@@ -114,6 +125,20 @@ internal fun DiariApp(
         traveling = date
         scope.launch { pager.scrollToPage(days.indexOf(date)) }
         place = Place.Pages
+    }
+
+    /** Opens a day where these words are, or from the top when they are not in its text. */
+    fun openWords(date: LocalDate, words: String) {
+        found = diary.read(date)?.text?.let { findQuote(it, words) }?.let { date to it }
+        if (date in days) openDay(date)
+    }
+
+    fun openAgain(which: Reread) {
+        val day = which.pick(diary.pastDays, today, cameUp) ?: return
+        cameUp += day
+        reread = which
+        found = null
+        openDay(day)
     }
 
     KeepUpWithTheDay(diary, questions, writing) { place == Place.Pages && pager.settledPage == days.lastIndex }
@@ -135,6 +160,8 @@ internal fun DiariApp(
         place = when (place) {
             Place.Models -> Place.Settings
             Place.Settings -> beforeSettings
+            Place.Person -> Place.People
+            Place.People -> Place.Days
             else -> Place.Pages
         }
     }
@@ -171,7 +198,7 @@ internal fun DiariApp(
                             }
                             if (date == today) {
                                 OpenDayPage(
-                                    diary, questions, writing, rememberScrollState(), openSettings, { pinned = it }, header,
+                                    diary, questions, writing, rememberScrollState(), openSettings, { writing.rest(); pinned = it }, header,
                                     onFinish = { finishDay(diary, questions, writing) }, passage = passage,
                                 )
                             } else {
@@ -193,6 +220,7 @@ internal fun DiariApp(
                                 found = null
                                 scope.launch { pager.animateScrollToPage(days.lastIndex) }
                             }),
+                            onAnother = reread?.takeIf { !onToday && it.daysIn(diary.pastDays, today).size > 1 }?.let { { openAgain(it) } },
                         )
                     }
 
@@ -225,6 +253,19 @@ internal fun DiariApp(
                         onCalendar = { calendar = it },
                         pins = questions.pins.open,
                         onPin = { pinned = it },
+                        onPeople = { place = Place.People },
+                        onReread = { choosing = true },
+                    )
+
+                    Place.People -> PeopleScreen(
+                        questions, today,
+                        onPerson = { person = it.keys.first(); place = Place.Person },
+                        onBack = { place = Place.Days },
+                    )
+
+                    Place.Person -> PersonScreen(
+                        questions, person, today, onMoment = { openWords(it.date, it.words) },
+                        onBack = { place = Place.People },
                     )
 
                     Place.Settings -> SettingsScreen(
@@ -241,9 +282,13 @@ internal fun DiariApp(
         pinned?.let { pin ->
             PinSheet(questions.pins, pin, today, onDismiss = { pinned = null }) { date, words ->
                 pinned = null
-                found = diary.read(date)?.text?.let { findQuote(it, words) }?.let { date to it }
-                if (date in days) openDay(date)
+                openWords(date, words)
             }
+        }
+        if (choosing) RereadSheet(diary.pastDays, today, onDismiss = { choosing = false }) {
+            choosing = false
+            cameUp.clear()
+            openAgain(it)
         }
         if (dictating == today && canDictate) {
             val context = LocalContext.current.applicationContext

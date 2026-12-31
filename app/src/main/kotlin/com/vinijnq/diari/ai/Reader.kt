@@ -34,7 +34,7 @@ class Reader(private val mind: Mind) {
      * Everything there is to find in a day, asked only once: the questions, the pins, and the notes of the notebook.
      *
      * [past] are the days to have at hand, whole. [open] are the pins today may end, and [refused] the words he did not
-     * want to pin. [toNote] are older days that need a note again. Today always gets one.
+     * want to pin. [people] is who is who. [toNote] are older days that need a note again. Today always gets one.
      */
     suspend fun read(
         today: DayText,
@@ -42,11 +42,12 @@ class Reader(private val mind: Mind) {
         open: List<OpenPin> = emptyList(),
         refused: List<String> = emptyList(),
         toNote: List<DayText> = emptyList(),
+        people: List<Person> = emptyList(),
     ): Read {
         val found = mind.think(
-            Ask("leitura_do_dia", Prompts.READ, readRequest(today, past, open, refused, toNote), Schemas.READ, Effort.High),
+            Ask("leitura_do_dia", Prompts.READ, readRequest(today, past, open, refused, toNote, people), Schemas.READ, Effort.High),
         )
-        val notes = notesIn(found.optJSONArray("caderno"), toNote + today)
+        val notes = notesIn(found.optJSONArray("caderno"), toNote + today, people)
         if (found.optBoolean("risco")) return Read(emptyList(), care = true, notes = notes)
 
         val sentences = sentencesOf(today.text)
@@ -75,9 +76,11 @@ class Reader(private val mind: Mind) {
     class Next(val turn: Turn?, val care: Boolean)
 
     /** The next question under [mark], or none when this spot has given what it had. */
-    suspend fun deeper(today: DayText, reading: Reading, mark: Mark, past: List<DayText>): Next {
+    suspend fun deeper(
+        today: DayText, reading: Reading, mark: Mark, past: List<DayText>, people: List<Person> = emptyList(),
+    ): Next {
         val next = mind.think(
-            Ask("mais_fundo", Prompts.DEEPER, deeperRequest(today, reading, mark, past), Schemas.DEEPER, Effort.High),
+            Ask("mais_fundo", Prompts.DEEPER, deeperRequest(today, reading, mark, past, people), Schemas.DEEPER, Effort.High),
         )
         if (next.optBoolean("risco")) return Next(null, care = true)
         val question = next.text("pergunta")?.asQuestion() ?: return Next(null, care = false)
@@ -109,16 +112,27 @@ class Reader(private val mind: Mind) {
     }
 
     /** One note for each of [days] that the model gave back. */
-    suspend fun note(days: List<DayText>): Map<LocalDate, Note> {
-        val notes = mind.think(Ask("caderno", Prompts.NOTE, noteRequest(days), Schemas.NOTE, Effort.Low))
-        return notesIn(notes.optJSONArray("dias"), days)
+    suspend fun note(days: List<DayText>, people: List<Person> = emptyList()): Map<LocalDate, Note> {
+        val notes = mind.think(Ask("caderno", Prompts.NOTE, noteRequest(days, people), Schemas.NOTE, Effort.Low))
+        return notesIn(notes.optJSONArray("dias"), days, people)
     }
 
-    private fun notesIn(json: JSONArray?, days: List<DayText>): Map<LocalDate, Note> {
-        val asked = days.map { it.date }.toSet()
-        return json?.objects().orEmpty().mapNotNull { day ->
-            dateOf(day.text("data"))?.takeIf { it in asked }?.let { it to Note.from(day) }
+    private fun notesIn(json: JSONArray?, days: List<DayText>, people: List<Person>): Map<LocalDate, Note> {
+        val known = people.associateBy { nameKey(it.name) }
+        return json?.objects().orEmpty().mapNotNull { one ->
+            val day = days.find { it.date == dateOf(one.text("data")) } ?: return@mapNotNull null
+            val note = Note.from(one)
+            day.date to note.copy(people = note.people.mapNotNull { checkSomeone(it, day, known) }.distinct())
         }.toMap()
+    }
+
+    /** Someone who is on the page by the words that were given, with who it is only if the page says it. */
+    private fun checkSomeone(one: Someone, day: DayText, known: Map<String, Person>): Someone? {
+        val pages = listOf(day.text) + day.answers.map { it.answer }
+        val called = listOf(one.called, one.name).firstOrNull { words -> pages.any { it.hasName(words) } } ?: return null
+        val name = known[nameKey(one.name)]?.name ?: one.name.takeIf { name -> pages.any { it.hasName(name) } } ?: called
+        val who = one.who?.let { quoted -> pages.firstNotNullOfOrNull { page -> findQuote(page, quoted)?.let(page::substring) } }
+        return one.copy(name = name, called = called, who = who)
     }
 
     private fun pinsIn(found: JSONObject, today: DayText, sentences: List<Sentence>, open: List<OpenPin>): Pinned {
@@ -195,6 +209,7 @@ class Reader(private val mind: Mind) {
         private const val MOST_OLD_DAYS = 4
         private const val NOTEBOOK_LOOK = 160_000
         private const val MOST_NEW_PINS = 3
+        private const val MOST_NAMES = 4
         private const val SMALL_QUOTE = 12
 
         /** How many days ahead go written out, so that "quinta" is looked up and not counted. */
@@ -218,7 +233,9 @@ class Reader(private val mind: Mind) {
 
         internal fun readRequest(
             today: DayText, past: List<DayText>, open: List<OpenPin>, refused: List<String>, toNote: List<DayText>,
+            people: List<Person>,
         ) = buildString {
+            people(people)
             old(past)
             // The ones that are already there to be read do not go twice.
             val onlyToNote = toNote.filter { day -> past.none { it.date == day.date } }
@@ -244,7 +261,10 @@ class Reader(private val mind: Mind) {
         private fun String.next(seam: Int): String =
             sentencesOf(substring(seam)).take(2).joinToString(" ") { substring(seam + it.range.first, seam + it.end) }
 
-        private fun deeperRequest(today: DayText, reading: Reading, mark: Mark, past: List<DayText>) = buildString {
+        private fun deeperRequest(
+            today: DayText, reading: Reading, mark: Mark, past: List<DayText>, people: List<Person>,
+        ) = buildString {
+            people(people)
             old(past)
             val places = reading.placesIn(today.text)
             val seam = places.find { it.mark.id == mark.id }?.seam ?: today.text.length
@@ -272,9 +292,23 @@ class Reader(private val mind: Mind) {
             append("Hoje é ").append(today.date.said()).append(".")
         }
 
-        private fun noteRequest(days: List<DayText>) = buildString {
+        private fun noteRequest(days: List<DayText>, people: List<Person>) = buildString {
+            people(people)
             days.forEach { dayWithAnswers(it) }
             append("Dias pra anotar: ").append(days.joinToString { it.date.toString() }).append(".")
+        }
+
+        private fun StringBuilder.people(people: List<Person>) {
+            if (people.isEmpty()) return
+            append("<pessoas>\n")
+            for (person in people) {
+                append("- ").append(person.name.tame())
+                person.who?.let { append(": ").append(it.tame()) }
+                val also = person.alsoCalled.take(MOST_NAMES)
+                if (also.isNotEmpty()) append(". Ela também chama de: ").append(also.joinToString { it.tame() })
+                append('\n')
+            }
+            append("</pessoas>\n\n")
         }
 
         private fun StringBuilder.pins(open: List<OpenPin>, refused: List<String>) {
@@ -372,8 +406,9 @@ internal object Schemas {
 
     private val old get() = orNull(thing("data" to text, "trecho" to text))
 
+    private val someone get() = thing("nome" to text, "como" to text, "quem" to orNull(text), "houve" to text)
     private val note get() = thing(
-        "data" to text, "cenas" to texts, "pessoas" to texts, "aberto" to texts, "vai_fazer" to texts, "mudou" to texts,
+        "data" to text, "cenas" to texts, "pessoas" to list(someone), "aberto" to texts, "vai_fazer" to texts, "mudou" to texts,
     )
 
     val READ = thing(

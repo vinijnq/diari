@@ -35,6 +35,7 @@ internal fun BoxScope.PageBar(
     onDictate: (() -> Unit)?,
     onFinish: (() -> Unit)?,
     onToday: (() -> Unit)?,
+    onAnother: (() -> Unit)? = null,
 ) = GlassBar {
     // Letters this big leave no room for words next to the icons.
     val words = LocalDensity.current.fontScale <= 1.3f
@@ -43,6 +44,9 @@ internal fun BoxScope.PageBar(
     Coming(onDictate) { GlassButton(backdrop, DiariGlassGlyph.Microphone, "Ditar no celular", it) }
     Coming(onFinish) {
         GlassButton(backdrop, DiariGlassGlyph.Check, "Terminar o dia", it, word = "Terminar".takeIf { words })
+    }
+    Coming(onAnother) {
+        GlassButton(backdrop, DiariGlassGlyph.Shuffle, "Outro dia", it, word = "Outro".takeIf { words })
     }
     Coming(onToday) {
         GlassButton(backdrop, DiariGlassGlyph.ChevronRight, "Voltar para hoje", it, word = "Hoje".takeIf { words })

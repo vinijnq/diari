@@ -87,6 +87,8 @@ fun DaysScreen(
     onCalendar: (Boolean) -> Unit,
     pins: List<Pin> = emptyList(),
     onPin: (Pin) -> Unit = {},
+    onPeople: () -> Unit = {},
+    onReread: () -> Unit = {},
 ) {
     val months = remember(days) { days.sortedDescending().groupBy { YearMonth.from(it) } }
     val typed = search.text.toString()
@@ -119,7 +121,11 @@ fun DaysScreen(
 
     GlassScene(
         onBack = onBack,
-        actions = { GlassButton(it, DiariGlassGlyph.Settings, "Ajustes", onSettings) },
+        actions = {
+            GlassButton(it, DiariGlassGlyph.Shuffle, "Reler um dia", onReread)
+            GlassButton(it, DiariGlassGlyph.People, "Pessoas", onPeople)
+            GlassButton(it, DiariGlassGlyph.Settings, "Ajustes", onSettings)
+        },
         bottom = {
             GlassSearch(search, it, Modifier.weight(1f))
             GlassButton(
@@ -180,7 +186,7 @@ private fun Heading(words: String, modifier: Modifier) = BasicText(
 private val NUMBER = 50.dp
 
 @Composable
-private fun Days(state: LazyListState, room: PaddingValues, content: LazyListScope.() -> Unit) = LazyColumn(
+internal fun Days(state: LazyListState, room: PaddingValues, content: LazyListScope.() -> Unit) = LazyColumn(
     Modifier.fillMaxSize(), state,
     contentPadding = room,
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -203,7 +209,7 @@ private fun EraseSheet(date: LocalDate, onDismiss: () -> Unit, onErase: () -> Bo
     }
 }
 
-private fun Modifier.column() = widthIn(max = Rhythm.column).fillMaxWidth().padding(horizontal = Rhythm.margin)
+internal fun Modifier.column() = widthIn(max = Rhythm.column).fillMaxWidth().padding(horizontal = Rhythm.margin)
 
 @Composable
 private fun DayLine(
@@ -245,7 +251,7 @@ private fun DayLine(
 
 /** The number in its own column, on the line of the weekday, and under the weekday whatever is said about the day. */
 @Composable
-private fun DateRow(
+internal fun DateRow(
     date: LocalDate,
     modifier: Modifier,
     number: Modifier = Modifier,

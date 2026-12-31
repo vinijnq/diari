@@ -71,6 +71,10 @@ class Pins(
         get() = days.values.flatMap { it.pins }.filter { it.choice == Choice.Yes && endOf(it) == null }
             .sortedWith(compareBy(nullsLast<LocalDate>(), Pin::due).thenBy { it.date })
 
+    /** The day came, went away and he did not tell. Only for some days: after that it waits in the list and does not ask. */
+    fun untoldOn(date: LocalDate): List<Pin> =
+        open.filter { it.due != null && it.due < date && it.due >= date.minusDays(ASKS_FOR) }.sortedByDescending { it.due }.take(MOST_ASKED)
+
     /** What starts on [date], also what he did not answer yet. */
     fun startingOn(date: LocalDate): List<Pin> = of(date).pins.filter { it.choice != Choice.No }
 
@@ -160,6 +164,8 @@ class Pins(
     private companion object {
         /** In days. After that he may be told again of the same thing. */
         const val REFUSED_FOR = 30L
+        const val ASKS_FOR = 7L
+        const val MOST_ASKED = 2
         const val NEAR = 300
 
         /** The same place of the page, even if the model cut a little more or a little less of it this time. */

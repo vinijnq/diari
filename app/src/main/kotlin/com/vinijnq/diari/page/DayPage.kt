@@ -87,6 +87,8 @@ fun OpenDayPage(
                     onCloseMarks = { open = null },
                     onPin = onPin,
                 )
+            } else if (diary.isBlank) {
+                UntoldPins(questions.pins.untoldOn(date).filter { !questions.of(it.date).care }, date, onPin)
             }
         },
     ) { pulled ->
