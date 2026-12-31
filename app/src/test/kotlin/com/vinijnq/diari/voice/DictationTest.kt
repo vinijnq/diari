@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -70,16 +71,26 @@ class DictationTest {
     fun modelIsOptInAndConfirmedTextIsSavedVerbatim() {
         rule.onNodeWithContentDescription("Ditar no celular").performClick()
         rule.onNodeWithText("Baixar modelo").assertIsDisplayed()
+        rule.onNodeWithText("Português · 34 MB").assertIsDisplayed()
+        rule.onNodeWithText("Offline. O áudio não é salvo.").assertIsDisplayed()
         shot("voice-modelo")
         assertEquals(0, engine.downloads)
         rule.onNodeWithText("Baixar modelo").performClick()
         rule.onNodeWithText("Gravar").performClick()
+        rule.onNodeWithText("0:01").assertIsDisplayed()
         shot("voice-gravando")
-        rule.onNodeWithText("Parar e transcrever").performClick()
+        rule.onNodeWithContentDescription("Parar e transcrever").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText(spoken).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(original, app.diary.open.text)
+        rule.onNodeWithText("Ditado").assertDoesNotExist()
+        rule.onNodeWithText("NO APARELHO").assertDoesNotExist()
+        rule.onNodeWithText("TRANSCRIÇÃO").assertDoesNotExist()
+        rule.onNodeWithText("Offline. O áudio não é salvo.").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Adicionar ao dia").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Gravar de novo").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Cancelar").assertIsDisplayed()
         shot("voice-previa")
-        rule.onNodeWithText("Adicionar ao dia").performClick()
+        rule.onNodeWithContentDescription("Adicionar ao dia").performClick()
         rule.waitForIdle()
         app.diary.flush()
         val saved = PageFiles(File(app.filesDir, "dias")).read(app.diary.openDate)
@@ -92,8 +103,8 @@ class DictationTest {
         engine.modelReady = true
         rule.onNodeWithContentDescription("Ditar no celular").performClick()
         rule.onNodeWithText("Gravar").performClick()
-        rule.onNodeWithText("Cancelar").performClick()
-        rule.onNodeWithText("Ditado").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Cancelar").performClick()
+        rule.onNodeWithContentDescription("Parar e transcrever").assertDoesNotExist()
         assertEquals(original, app.diary.open.text)
     }
 
@@ -108,8 +119,9 @@ class DictationTest {
         shot("voice-download-dark")
         gate.complete(Unit)
         rule.onNodeWithText("Gravar").assertIsDisplayed()
+        rule.onNodeWithText("Português · 34 MB").assertDoesNotExist()
         shot("voice-pronto-dark")
-        rule.onNodeWithText("Fechar").performClick()
+        rule.onNodeWithContentDescription("Fechar").performClick()
         assertEquals(original, app.diary.open.text)
     }
 
@@ -119,17 +131,17 @@ class DictationTest {
         engine.response = ""
         rule.onNodeWithContentDescription("Ditar no celular").performClick()
         rule.onNodeWithText("Gravar").performClick()
-        rule.onNodeWithText("Parar e transcrever").performClick()
-        val noSpeech = "Não peguei nenhuma fala. Tenta gravar de novo."
+        rule.onNodeWithContentDescription("Parar e transcrever").performClick()
+        val noSpeech = "Não peguei nenhuma fala."
         rule.waitUntil(5_000) { rule.onAllNodesWithText(noSpeech).fetchSemanticsNodes().isNotEmpty() }
 
         engine.response = spoken
         rule.onNodeWithText("Gravar").performClick()
-        rule.onNodeWithText("Parar e transcrever").performClick()
+        rule.onNodeWithContentDescription("Parar e transcrever").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText(spoken).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Gravar de novo").performClick()
-        rule.onNodeWithText("Parar e transcrever").assertIsDisplayed()
-        rule.onNodeWithText("Cancelar").performClick()
+        rule.onNodeWithContentDescription("Gravar de novo").performClick()
+        rule.onNodeWithContentDescription("Parar e transcrever").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Cancelar").performClick()
         assertEquals(original, app.diary.open.text)
     }
 
@@ -140,14 +152,18 @@ class DictationTest {
         rule.runOnUiThread { largeText = true }
         rule.onNodeWithContentDescription("Ditar no celular").performClick()
         rule.onNodeWithText("Gravar").performScrollTo().performClick()
-        rule.onNodeWithText("Parar e transcrever").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Parar e transcrever").performScrollTo().performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText(spoken).fetchSemanticsNodes().isNotEmpty() }
 
         listOf("Adicionar ao dia", "Gravar de novo", "Cancelar").forEach { action ->
-            rule.onNodeWithText(action).performScrollTo().assertIsDisplayed()
+            val node = rule.onNodeWithContentDescription(action).performScrollTo().assertIsDisplayed()
+            val bounds = node.fetchSemanticsNode().boundsInRoot
+            val minHit = 48 * rule.activity.resources.displayMetrics.density - 1f
+            assertTrue("$action: largura", bounds.width >= minHit)
+            assertTrue("$action: altura", bounds.height >= minHit)
         }
         shot("voice-previa-fonte-grande")
-        rule.onNodeWithText("Cancelar").performClick()
+        rule.onNodeWithContentDescription("Cancelar").performClick()
         assertEquals(original, app.diary.open.text)
     }
 
@@ -158,7 +174,34 @@ class DictationTest {
         rule.onNodeWithContentDescription("Ditar no celular").performClick()
         rule.onNodeWithText("Gravar").performClick()
         rule.runOnUiThread { checkNotNull(ShadowDialog.getLatestDialog()).onBackPressed() }
-        rule.onNodeWithText("Ditado").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Parar e transcrever").assertDoesNotExist()
+        assertEquals(original, app.diary.open.text)
+    }
+
+    @Test
+    fun microphonePermissionIsRequiredBeforeRecording() {
+        engine.modelReady = true
+        shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        rule.onNodeWithContentDescription("Ditar no celular").performClick()
+        rule.onNodeWithText("Gravar").performClick()
+        rule.waitForIdle()
+        assertEquals(0, engine.recordings)
+        assertEquals(original, app.diary.open.text)
+    }
+
+    @Test
+    fun downloadFailureIsVisibleAndCanBeRetried() {
+        engine.failDownload = true
+        rule.onNodeWithContentDescription("Ditar no celular").performClick()
+        rule.onNodeWithText("Baixar modelo").performClick()
+        val error = "Não consegui baixar o modelo. Confere a conexão e o espaço."
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(error).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Baixar modelo").assertIsDisplayed()
+        assertEquals(0, engine.recordings)
+        engine.failDownload = false
+        rule.onNodeWithText("Baixar modelo").performClick()
+        rule.onNodeWithText("Gravar").assertIsDisplayed()
+        assertEquals(2, engine.downloads)
         assertEquals(original, app.diary.open.text)
     }
 
@@ -178,10 +221,13 @@ class DictationTest {
     private class FakeDictation(text: String) : DictationEngine {
         @Volatile override var modelReady = false
         @Volatile var downloads = 0
+        @Volatile var recordings = 0
+        @Volatile var failDownload = false
         @Volatile var response = text
         @Volatile var downloadGate: CompletableDeferred<Unit>? = null
         override suspend fun prepare(onProgress: suspend (Int) -> Unit) {
             downloads++
+            if (failDownload) error("Synthetic download failure")
             onProgress(37)
             downloadGate?.await()
             onProgress(100)
@@ -189,6 +235,8 @@ class DictationTest {
         }
 
         override suspend fun dictate(stop: RecordingStop, onSeconds: suspend (Int) -> Unit, onDecoding: suspend () -> Unit): String {
+            recordings++
+            onSeconds(1)
             withContext(Dispatchers.Default) { while (!stop.stopped) delay(10) }
             onDecoding()
             return response
