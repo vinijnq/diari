@@ -10,7 +10,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** Colors of our own UI kit. [ai] and [aiWash] belong to the AI alone: nothing else in the app is green. */
+/** Colors of our own UI kit. [ai] and [aiWash] belong to the AI alone: nothing else uses the amber accent. */
 @Immutable
 data class DiariColors(
     val background: Color,
@@ -22,33 +22,35 @@ data class DiariColors(
     val aiWash: Color,
     val dark: Boolean,
 ) {
-    /** Opaque base when a safe backdrop is unavailable. Paper and the AI's green stay unchanged. */
-    val glassSurface: Color get() = if (dark) Color(0xFF232325) else Color(0xFFF6F5F2)
+    /** Opaque base when a safe backdrop is unavailable. The pane stays in the paper and ink palette. */
+    val glassSurface: Color get() = if (dark) Color(0xFF2D2621) else Color(0xFFF7EDDF)
     val glassContent: Color get() = text
-    val glassOutline: Color get() = if (dark) Color(0xFF49494D) else Color(0xFFD4D2CF)
+    val glassOutline: Color get() = if (dark) Color(0xFF59483A) else Color(0xFFC8B69F)
 }
 
 private val LightColors = DiariColors(
-    background = Color(0xFFFCFCFB),
-    text = Color(0xFF18181A),
-    soft = Color(0xFF75757A),
-    hairline = Color(0xFFB9B9BC),
-    selection = Color(0x2418181A),
-    ai = Color(0xFF1C603C),
-    aiWash = Color(0xFFDEECE0),
+    background = Color(0xFFF5EBDD),
+    text = Color(0xFF302219),
+    soft = Color(0xFF6D5746),
+    hairline = Color(0xFFB9A894),
+    selection = Color(0x24302219),
+    ai = Color(0xFF875316),
+    aiWash = Color(0xFFEAD6BB),
     dark = false,
 )
 
 private val DarkColors = DiariColors(
-    background = Color(0xFF121213),
-    text = Color(0xFFE6E5E1),
-    soft = Color(0xFF96959A),
-    hairline = Color(0xFF5A5A5E),
-    selection = Color(0x33E6E5E1),
-    ai = Color(0xFF8CCBA3),
-    aiWash = Color(0xFF1E3528),
+    background = Color(0xFF211C19),
+    text = Color(0xFFF1E6D8),
+    soft = Color(0xFFB8A89B),
+    hairline = Color(0xFF68574A),
+    selection = Color(0x33F1E6D8),
+    ai = Color(0xFFE6AC62),
+    aiWash = Color(0xFF4C3522),
     dark = true,
 )
+
+internal fun diariColors(dark: Boolean): DiariColors = if (dark) DarkColors else LightColors
 
 private val LocalDiariColors = staticCompositionLocalOf { LightColors }
 
@@ -57,7 +59,7 @@ fun DiariTheme(
     dark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    val colors = if (dark) DarkColors else LightColors
+    val colors = diariColors(dark)
     CompositionLocalProvider(
         LocalDiariColors provides colors,
         LocalTextSelectionColors provides TextSelectionColors(colors.text, colors.selection),
