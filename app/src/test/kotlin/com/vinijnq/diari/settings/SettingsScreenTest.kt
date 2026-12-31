@@ -6,20 +6,29 @@ import android.graphics.Canvas
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollToNode
 import com.vinijnq.diari.MainActivity
 import com.vinijnq.diari.ui.DiariTheme
 import java.io.File
@@ -109,4 +118,27 @@ class SettingsScreenTest {
         assertEquals("lagoa/garca-4-mini", settings.model)
         rule.onNodeWithText("Garça 4 Mini").assertIsDisplayed()
     }
+
+    @Test
+    fun `model search stays reachable at large type in a keyboard-sized viewport`() {
+        // A constrained layout represents the space left above an IME; Robolectric is not a real keyboard.
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                    DiariTheme {
+                        Box(Modifier.fillMaxWidth().height(500.dp).background(DiariTheme.colors.background)) {
+                            ModelsScreen(settings, onBack = {}, onChosen = {})
+                        }
+                    }
+                }
+            }
+        }
+        waitFor { settings.models != null }
+        rule.onNodeWithContentDescription("Procurar").assertIsDisplayed().performTextInput("garca mini")
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Garça 4 Mini"))
+        rule.onNodeWithText("Garça 4 Mini").performClick()
+        assertEquals("lagoa/garca-4-mini", settings.model)
+    }
+
 }
