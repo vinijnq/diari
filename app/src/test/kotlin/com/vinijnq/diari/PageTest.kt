@@ -135,6 +135,39 @@ class PageTest {
     }
 
     @Test
+    fun `glass controls finish a page and navigate without losing its words`() {
+        type("A gente fomos lá, tipo, tipo assim.")
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Terminar o dia").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertTrue(diary.open.finished)
+        assertFalse(page.writable)
+        assertEquals("A gente fomos lá, tipo, tipo assim.", saved?.text)
+        shot("glass-encerrado")
+
+        rule.onNodeWithContentDescription("Abrir calendário").performClick()
+        rule.onNodeWithText("O que passou, passou.").performClick()
+        rule.waitForIdle()
+        assertTrue(views().any { it.text.toString() == "O que passou, passou." && !it.writable })
+        rule.onNodeWithContentDescription("Voltar para hoje").performClick()
+        rule.waitForIdle()
+        assertTrue(diary.open.finished)
+        assertEquals("A gente fomos lá, tipo, tipo assim.", page.text.toString())
+    }
+
+    @Test
+    fun `glass search opens local passages and keeps the editor intact`() {
+        type("Eu escrevi hoje.")
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Procurar no diário").performClick()
+        rule.onNodeWithContentDescription("Procurar").performTextInput("passou")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("O que passou, passou.").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("O que passou, passou.").performClick()
+        rule.waitForIdle()
+        assertEquals("Eu escrevi hoje.", saved?.text)
+    }
+
+    @Test
     fun `turning the phone keeps every letter`() {
         type("Metade de uma pala")
         rule.activityRule.scenario.recreate()
