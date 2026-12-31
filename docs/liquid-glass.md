@@ -2,8 +2,10 @@
 
 The core renderer in `ui/glass/DiariGlass.kt` uses the Android implementation of Haze
 2.3.0 to sample a live Compose source without rasterizing a screenshot in application code.
-Android 13+ uses a refractive shader; Android 12 and 12L use Haze's hardware blur fallback, not
-refraction. On low-RAM devices, high system contrast, disabled effects, or unavailable source,
+Android 13+ uses a refractive shader: a 2.8 dp depth blur, 50 dp maximum displacement
+(limited by the actual material size), a secondary refraction-detail pass and directional
+specular/rim lighting. Tone mapping and a thinner tint preserve foreground contrast without
+hiding the warp. Android 12 and 12L use Haze's hardware blur fallback, not refraction. On low-RAM devices, high system contrast, disabled effects, or unavailable source,
 use opaque, high-contrast chrome. Material 3 is deliberately not a dependency.
 
 Use one `rememberDiariGlassBackdrop()` inside each unlocked scene, tag only the content that
@@ -28,7 +30,8 @@ diary bitmap persisted, no permission for screen capture, and no photo or remote
    self-capture. Repeat with light and dark theme, large fonts and reduce effects.
 3. Repeat on Android 12/12L: live blur and outline are expected, not refractive distortion.
    High contrast, low-RAM, null backdrop and disabled effects should draw opaque chrome
-   with no source demand. Confirm that all labels have adequate contrast and controls can
+   with no source demand. The opaque fallback has a beveled edge, mild tonal gradient and contact
+   shadow; it is an intentionally solid surface, not fake refraction. Confirm that all labels have adequate contrast and controls can
    be reached with TalkBack/keyboard and a minimum 48 dp hit target.
 4. Exercise the real screen's native WritingView during editing, IME transitions, caret
    selection, and screen rotation. Verify no layout or text changes and no stale glyphs
@@ -38,8 +41,15 @@ diary bitmap persisted, no permission for screen capture, and no photo or remote
    `FrameTimingMetric` (especially frame overrun) with glass disabled. If slow, reduce the
    surface area first; only then lower optical quality. Avoid glass on every diary entry.
 
-The renderer-selection and tint-contrast policy have host unit tests. CI and Robolectric
-do not validate the real GPU optics or AndroidView pixels: those need the physical test above.
+The renderer-selection and tint/graded-contrast policy have host unit tests. A synthetic
+grid/capsule fixture in `DiariGlassFallbackVisualTest` produces light and dark layout shots
+when `DIARI_SHOTS` is set. It exercises both a source-backed control rendered to a software
+canvas and an intentionally opaque control, with click semantics. Those images are **fallback
+only**. CI and Robolectric do not validate the real GPU optics or AndroidView pixels:
+those need the physical test above. On-device, Haze checks actual hardware Canvas and shader
+support on each draw; its automatic fallback must not be reported as real refraction.
+A blank uniform paper background naturally provides no lines to displace, so verify
+refraction by scrolling a real line beneath the dock rather than judging a still empty page.
 
 Upstream: https://chrisbanes.github.io/haze/2.3.0/ and
 https://chrisbanes.github.io/haze/2.3.0/recipes/#privacy-sensitive-source-transitions.
