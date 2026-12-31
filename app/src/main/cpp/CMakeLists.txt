@@ -1,17 +1,10 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(diari_tinyasr LANGUAGES C)
 
-if(ANDROID_ABI STREQUAL "arm64-v8a")
-    set(rust_target aarch64-linux-android)
-elseif(ANDROID_ABI STREQUAL "x86_64")
-    set(rust_target x86_64-linux-android)
-elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
-    set(rust_target armv7-linux-androideabi)
-elseif(ANDROID_ABI STREQUAL "x86")
-    set(rust_target i686-linux-android)
-else()
-    message(FATAL_ERROR "Unknown Android ABI: ${ANDROID_ABI}")
+if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
+    message(FATAL_ERROR "Diari supports only arm64-v8a")
 endif()
+set(rust_target aarch64-linux-android)
 
 find_program(CARGO_EXECUTABLE cargo
     HINTS "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
@@ -41,16 +34,10 @@ endif()
 file(LOCK "${DIARI_TINYASR_CACHE}/fetch.lock" RELEASE)
 
 set(cargo_dir "${CMAKE_CURRENT_BINARY_DIR}/rust")
-set(cargo_env "CARGO_TARGET_DIR=${cargo_dir}")
-if(ANDROID_ABI STREQUAL "armeabi-v7a")
-    # Rust's ARMv7 target doesn't enable NEON by default. It is standard on Android
-    # ARMv7 devices at our minSdk; TinyASR's 32-bit ARM kernels use it.
-    list(APPEND cargo_env "CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS=-Ctarget-feature=+neon")
-endif()
 set(tinyasr_lib "${cargo_dir}/${rust_target}/release/libtinyasr.a")
 add_custom_command(
     OUTPUT "${tinyasr_lib}"
-    COMMAND "${CMAKE_COMMAND}" -E env ${cargo_env} "${CARGO_EXECUTABLE}"
+    COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${cargo_dir}" "${CARGO_EXECUTABLE}"
         build --offline --release --manifest-path "${tinyasr_source}/Cargo.toml" --target "${rust_target}" --features c-api
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     DEPENDS "${tinyasr_source}/.ready" "${CMAKE_CURRENT_LIST_FILE}" "${CMAKE_CURRENT_SOURCE_DIR}/../../../../rust-toolchain.toml"

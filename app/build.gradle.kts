@@ -23,7 +23,8 @@ android {
         minSdk = 31
         targetSdk = 37
         ndk {
-            abiFilters.addAll(listOf("arm64-v8a", "x86_64", "armeabi-v7a", "x86"))
+            // Ship and compile the native engine only for modern ARM64 Android devices.
+            abiFilters.add("arm64-v8a")
         }
         externalNativeBuild {
             cmake {

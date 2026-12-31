@@ -5,7 +5,10 @@ App Android em Kotlin com Jetpack Compose, sem Material.
 ## Rodar
 
 Precisa do JDK 21, Android SDK 37.2, NDK 28.2.13676358, CMake 3.22.1, Git e Rustup.
-O Rust e os alvos Android ficam em `rust-toolchain.toml`. A primeira compilação busca só o código
+O APK contém somente `arm64-v8a` (Android de 64 bits em ARM). Aparelhos ou emuladores sem suporte
+a essa ABI não conseguem instalar a versão; os testes Robolectric ainda podem rodar no computador.
+
+O Rust e o alvo Android ficam em `rust-toolchain.toml`. A primeira compilação busca só o código
 do [TinyASR](https://github.com/dkaraush/tinyasr) numa revisão fixa, sem incluir os modelos no APK.
 
 ```sh
