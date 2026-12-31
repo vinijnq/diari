@@ -20,14 +20,34 @@ data class DayText(val date: LocalDate, val text: String, val answers: List<Turn
  */
 class Reader(private val mind: Mind) {
 
-    class Read(val marks: List<Mark>, val care: Boolean)
+    class Read(
+        val marks: List<Mark>,
+        val care: Boolean,
+        val pins: Pinned = Pinned(emptyList(), emptyList()),
+        val notes: Map<LocalDate, Note> = emptyMap(),
+    )
 
-    /** [past] are the days to have at hand, whole. */
-    suspend fun read(today: DayText, past: List<DayText>): Read {
+    /** What starts today and what today ends. */
+    class Pinned(val starts: List<Pin>, val ends: List<Ending>)
+
+    /**
+     * Everything there is to find in a day, asked only once: the questions, the pins, and the notes of the notebook.
+     *
+     * [past] are the days to have at hand, whole. [open] are the pins today may end, and [refused] the words he did not
+     * want to pin. [toNote] are older days that need a note again. Today always gets one.
+     */
+    suspend fun read(
+        today: DayText,
+        past: List<DayText>,
+        open: List<OpenPin> = emptyList(),
+        refused: List<String> = emptyList(),
+        toNote: List<DayText> = emptyList(),
+    ): Read {
         val found = mind.think(
-            Ask("leitura_do_dia", Prompts.READ, readRequest(today, past), Schemas.READ, Effort.High),
+            Ask("leitura_do_dia", Prompts.READ, readRequest(today, past, open, refused, toNote), Schemas.READ, Effort.High),
         )
-        if (found.optBoolean("risco")) return Read(emptyList(), care = true)
+        val notes = notesIn(found.optJSONArray("caderno"), toNote + today)
+        if (found.optBoolean("risco")) return Read(emptyList(), care = true, notes = notes)
 
         val sentences = sentencesOf(today.text)
         val marks = mutableListOf<Draft>()
@@ -47,6 +67,8 @@ class Reader(private val mind: Mind) {
                 )
             },
             care = false,
+            pins = pinsIn(found, today, sentences, open),
+            notes = notes,
         )
     }
 
@@ -89,18 +111,17 @@ class Reader(private val mind: Mind) {
     /** One note for each of [days] that the model gave back. */
     suspend fun note(days: List<DayText>): Map<LocalDate, Note> {
         val notes = mind.think(Ask("caderno", Prompts.NOTE, noteRequest(days), Schemas.NOTE, Effort.Low))
+        return notesIn(notes.optJSONArray("dias"), days)
+    }
+
+    private fun notesIn(json: JSONArray?, days: List<DayText>): Map<LocalDate, Note> {
         val asked = days.map { it.date }.toSet()
-        return notes.optJSONArray("dias")?.objects().orEmpty().mapNotNull { day ->
+        return json?.objects().orEmpty().mapNotNull { day ->
             dateOf(day.text("data"))?.takeIf { it in asked }?.let { it to Note.from(day) }
         }.toMap()
     }
 
-    class Pinned(val starts: List<Pin>, val ends: List<Ending>)
-
-    /** What he wrote today that starts a pin or ends one of [open]. [refused] are words he did not want to pin. */
-    suspend fun pins(today: DayText, open: List<OpenPin>, refused: List<String>): Pinned {
-        val found = mind.think(Ask("pins", Prompts.PINS, pinsRequest(today, open, refused), Schemas.PINS, Effort.Medium))
-        val sentences = sentencesOf(today.text)
+    private fun pinsIn(found: JSONObject, today: DayText, sentences: List<Sentence>, open: List<OpenPin>): Pinned {
         fun quote(json: JSONObject): String? {
             val words = wordsOf(json, today.text, sentences) ?: return null
             // A piece this small says nothing days later.
@@ -195,8 +216,18 @@ class Reader(private val mind: Mind) {
             RegexOption.IGNORE_CASE,
         )
 
-        internal fun readRequest(today: DayText, past: List<DayText>) = buildString {
+        internal fun readRequest(
+            today: DayText, past: List<DayText>, open: List<OpenPin>, refused: List<String>, toNote: List<DayText>,
+        ) = buildString {
             old(past)
+            // The ones that are already there to be read do not go twice.
+            val onlyToNote = toNote.filter { day -> past.none { it.date == day.date } }
+            if (onlyToNote.isNotEmpty()) {
+                append("<so_anotar>\n")
+                onlyToNote.forEach { dayWithAnswers(it) }
+                append("</so_anotar>\n\n")
+            }
+            pins(open, refused)
             numbered(today)
             if (today.answers.isNotEmpty()) append(answered(today))
             val unsure = sentencesOf(today.text).withIndex().filter { saysNotKnowing(today.text.substring(it.value.range)) }
@@ -204,7 +235,9 @@ class Reader(private val mind: Mind) {
                 append("Onde ela diz que não sabe: ").append(unsure.joinToString { "[${it.index + 1}]" })
                 append(". Se perguntar aí, precisa de \"apoio\".\n")
             }
-            append("Hoje é ").append(today.date.said()).append(".")
+            append("Hoje é ").append(today.date.said()).append(". Depois vem: ")
+            append((1..DAYS_AHEAD).joinToString("; ") { today.date.plusDays(it).said() }).append(".\n")
+            append("Dias pra anotar no caderno: ").append((toNote + today).joinToString { it.date.toString() }).append('.')
         }
 
         /** The two sentences after [seam]. */
@@ -240,14 +273,11 @@ class Reader(private val mind: Mind) {
         }
 
         private fun noteRequest(days: List<DayText>) = buildString {
-            for (day in days) {
-                day(day.date.toString(), day)
-                if (day.answers.isNotEmpty()) append(answered(day))
-            }
+            days.forEach { dayWithAnswers(it) }
             append("Dias pra anotar: ").append(days.joinToString { it.date.toString() }).append(".")
         }
 
-        private fun pinsRequest(today: DayText, open: List<OpenPin>, refused: List<String>) = buildString {
+        private fun StringBuilder.pins(open: List<OpenPin>, refused: List<String>) {
             if (open.isNotEmpty()) {
                 append("<pins>\n")
                 open.forEachIndexed { i, (pin, around) ->
@@ -263,19 +293,18 @@ class Reader(private val mind: Mind) {
                 refused.forEach { append("- ").append(it.tame()).append('\n') }
                 append("</recusados>\n\n")
             }
-            numbered(today)
-            append("Hoje é ").append(today.date.said()).append(". Depois vem: ")
-            append((1..DAYS_AHEAD).joinToString("; ") { today.date.plusDays(it).said() }).append('.')
         }
 
         private fun StringBuilder.old(past: List<DayText>) {
             if (past.isEmpty()) return
             append("<antigos>\n")
-            for (day in past.sortedBy { it.date }) {
-                day(day.date.toString(), day)
-                if (day.answers.isNotEmpty()) append(answered(day))
-            }
+            past.sortedBy { it.date }.forEach { dayWithAnswers(it) }
             append("</antigos>\n\n")
+        }
+
+        private fun StringBuilder.dayWithAnswers(day: DayText) {
+            day(day.date.toString(), day)
+            if (day.answers.isNotEmpty()) append(answered(day))
         }
 
         private fun StringBuilder.day(name: String, day: DayText) {
@@ -343,6 +372,10 @@ internal object Schemas {
 
     private val old get() = orNull(thing("data" to text, "trecho" to text))
 
+    private val note get() = thing(
+        "data" to text, "cenas" to texts, "pessoas" to texts, "aberto" to texts, "vai_fazer" to texts, "mudou" to texts,
+    )
+
     val READ = thing(
         "leitura" to text,
         "risco" to type("boolean"),
@@ -352,22 +385,13 @@ internal object Schemas {
                 "pergunta" to text, "resposta" to text, "antigo" to old, "passa" to type("boolean"),
             ),
         ),
+        "termina" to list(thing("pin" to number, "frase" to number, "trecho" to text, "passa" to type("boolean"))),
+        "comeca" to list(thing("frase" to number, "trecho" to text, "quando" to orNull(text), "passa" to type("boolean"))),
+        "caderno" to list(note),
     )
     val DEEPER = thing(
         "leitura" to text, "risco" to type("boolean"), "resposta" to orNull(text), "pergunta" to orNull(text), "antigo" to old,
     )
-    val PINS = thing(
-        "leitura" to text,
-        "termina" to list(thing("pin" to number, "frase" to number, "trecho" to text, "passa" to type("boolean"))),
-        "comeca" to list(thing("frase" to number, "trecho" to text, "quando" to orNull(text), "passa" to type("boolean"))),
-    )
     val CHOOSE = thing("leitura" to text, "dias" to list(thing("data" to text, "porque" to text)))
-    val NOTE = thing(
-        "dias" to list(
-            thing(
-                "data" to text, "cenas" to texts, "pessoas" to texts, "aberto" to texts,
-                "vai_fazer" to texts, "mudou" to texts,
-            ),
-        ),
-    )
+    val NOTE = thing("dias" to list(note))
 }

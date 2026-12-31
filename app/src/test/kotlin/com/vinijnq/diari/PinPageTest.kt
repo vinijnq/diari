@@ -46,7 +46,7 @@ class PinPageTest {
                 Page(began, "Dormi mal.\nVou sair com a Ana depois de amanhã.", finished = true, editedAt = Instant.now().minusSeconds(170_000)),
             )
             val pin = Pin("ana", began, "Vou sair com a Ana depois de amanhã", due = today, choice = Choice.Yes)
-            PinFiles(File(files, "pins")).write(began, DayPins(listOf(pin), readFrom = "x"))
+            PinFiles(File(files, "pins")).write(began, DayPins(listOf(pin)))
         }
     }
     @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
@@ -60,7 +60,7 @@ class PinPageTest {
     }
 
     private fun evening(text: String, pins: String) {
-        app.mind = FakeMind("leitura_do_dia" to """{"risco":false,"perguntas":[]}""", "caderno" to """{"dias":[]}""", "pins" to pins)
+        app.mind = FakeMind("leitura_do_dia" to """{"risco":false,"perguntas":[],$pins}""")
         rule.runOnUiThread {
             val keyboard = checkNotNull(checkNotNull(writing()).onCreateInputConnection(EditorInfo()))
             text.forEach { keyboard.commitText("$it", 1) }
@@ -85,7 +85,7 @@ class PinPageTest {
 
     @Test
     fun `the day that tells how it went offers to end the pin and leads back to where it began`() {
-        evening("Saí com a Ana e foi ótimo.", """{"termina":[{"pin":1,"frase":1,"trecho":"Saí com a Ana"}],"comeca":[]}""")
+        evening("Saí com a Ana e foi ótimo.", """"termina":[{"pin":1,"frase":1,"trecho":"Saí com a Ana"}]""")
         waitFor("“Saí com a Ana”")
         rule.shot("pin-oferece-concluir")
         assertEquals(1, app.questions.pins.open.size)
@@ -109,7 +109,7 @@ class PinPageTest {
     fun `a new plan is only a pin after he says so and then waits in the list of days`() {
         evening(
             "Amanhã tenho a entrevista.",
-            """{"termina":[],"comeca":[{"frase":1,"trecho":"Amanhã tenho a entrevista","quando":"${today.plusDays(1)}"}]}""",
+            """"comeca":[{"frase":1,"trecho":"Amanhã tenho a entrevista","quando":"${today.plusDays(1)}"}]""",
         )
         waitFor("É amanhã.")
         rule.shot("pin-oferece-criar")

@@ -101,6 +101,17 @@ class ReaderTest {
     }
 
     @Test
+    fun `a day that is only there for its note cannot be asked about`() = runBlocking {
+        val mind = FakeMind("leitura_do_dia" to """{"risco":false,"perguntas":[
+            ${draft(4, "Enfim", "E falar com ela?", old = """{"data":"2027-01-03","trecho":"eu falo com ela"}""")}],
+            "caderno":[{"data":"2027-01-03","vai_fazer":["falar com ela"]},{"data":"2026-01-01","cenas":["inventada"]}]}""")
+        val read = Reader(mind).read(today, emptyList(), toNote = listOf(old))
+        assertEquals(emptyList<Mark>(), read.marks)
+        assertEquals(mapOf(old.date to Note(plans = listOf("falar com ela"))), read.notes)
+        assertTrue("Amanhã eu falo com ela." in mind.asked.single().user.substringAfter("<so_anotar>").substringBefore("</so_anotar>"))
+    }
+
+    @Test
     fun `a day with danger in it gets no question`() = runBlocking {
         val read = Reader(FakeMind("leitura_do_dia" to """{"risco":true,"perguntas":[${draft(1, "cedo", "Por que cedo?")}]}"""))
             .read(today, emptyList())

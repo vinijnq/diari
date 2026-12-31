@@ -71,7 +71,9 @@ Nada, até ter uma chave do OpenRouter e um modelo na config. Depois, só em doi
 
 Vai o dia de hoje. Com poucas semanas de diário, vão também os dias antigos inteiros. Depois disso vão as anotações do caderno, e inteiros só os dias que ela escolher, no máximo quatro.
 
-Ao terminar o dia sai mais um pedido, o dos pins. Vai o dia de hoje, cada pin aberto com o parágrafo de onde ele saiu, e os trechos que tu recusou nos últimos 30 dias.
+Terminar o dia é um pedido só: as perguntas, os pins e as anotações do caderno voltam juntos. Por isso vão também cada pin aberto com o parágrafo de onde ele saiu, os trechos que tu recusou nos últimos 30 dias, e até quatro dias que ainda precisam de anotação, como o de ontem se tu respondeu algo depois.
+
+Quando o diário já não cabe inteiro, vem um pedido antes, pra escolher os dias antigos: ela precisa ler o caderno pra saber quais abrir. Se faltar anotação de algum dia, ela é feita antes disso.
 
 Todo pedido proíbe provedor que coleta ou treina com o texto. Primeiro procura um que não guarda nada (`zdr`). Se o modelo não tem nenhum, aceita um que diz não coletar. Se nem isso, não manda.
 

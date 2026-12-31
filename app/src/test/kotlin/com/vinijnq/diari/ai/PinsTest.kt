@@ -2,6 +2,8 @@ package com.vinijnq.diari.ai
 
 import com.vinijnq.diari.diary.Diary
 import com.vinijnq.diari.diary.DiaryTest
+import com.vinijnq.diari.diary.Page
+import com.vinijnq.diari.diary.PageFiles
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -32,9 +34,9 @@ class PinsTest {
     private val fourth = LocalDate.of(2027, 2, 4)
     private val asked = mutableListOf<Ask>()
 
-    private val plan = """{"termina":[],"comeca":[{"frase":2,"trecho":"Quinta vou sair com a Ana","quando":"2027-02-04","passa":true}]}"""
-    private val outcome = """{"termina":[{"pin":1,"frase":1,"trecho":"Saí com a Ana","passa":true}],"comeca":[]}"""
-    private val nothing = """{"termina":[],"comeca":[]}"""
+    private val plan = """"comeca":[{"frase":2,"trecho":"Quinta vou sair com a Ana","quando":"2027-02-04","passa":true}]"""
+    private val outcome = """"termina":[{"pin":1,"frase":1,"trecho":"Saí com a Ana","passa":true}]"""
+    private val nothing = """"termina":[],"comeca":[]"""
     private val before = "Dormi mal.\nQuinta vou sair com a Ana. Ela que chamou."
     private val after = "Saí com a Ana e foi ótimo.\nChoveu."
 
@@ -47,9 +49,8 @@ class PinsTest {
         val mind = Mind { ask ->
             asked += ask
             when (ask.name) {
-                "leitura_do_dia" -> JSONObject("""{"risco":$danger,"perguntas":[]}""")
-                "pins" -> JSONObject(pins ?: throw Trouble(Trouble.Kind.Offline))
-                else -> JSONObject("""{"dias":[]}""")
+                "leitura_do_dia" -> JSONObject("""{"risco":$danger,"perguntas":[],${pins ?: throw Trouble(Trouble.Kind.Offline)}}""")
+                else -> error("asked for ${ask.name} too")
             }
         }
         lateinit var questions: Questions
@@ -70,8 +71,6 @@ class PinsTest {
         val thinking = checkNotNull(currentCoroutineContext()[Job]?.parent)
         while (thinking.children.count() > 1) delay(2)
     }
-
-    private fun looks() = asked.filter { it.name == "pins" }
 
     /** The app opened again, to see what was really saved. */
     private fun saved(date: LocalDate) = PinFiles(File(temp.root, "pins")).read(date)
@@ -94,19 +93,19 @@ class PinsTest {
             assertEquals(emptyList<Pin>(), pins.open)
             assertEquals(fourth to "Saí com a Ana", pins.endOf(pin)?.let { it.first to it.second.quote })
         }
-        val sent = looks().last().user
+        val sent = asked.last().user
         assertTrue(sent, "pin 1, de 2027-02-02, terça, pra 2027-02-04, quinta: Quinta vou sair com a Ana" in sent)
         assertTrue(sent, "Ela que chamou." in sent)
-        assertFalse("only the paragraph goes", "Dormi mal" in sent)
+        assertEquals("one request for each evening", 2, asked.size)
         assertEquals(Choice.Yes, saved(fourth)!!.endings.single().choice)
     }
 
     @Test
     fun `what is not on the page or not in the list is dropped`() {
-        evening(second, before, """{"termina":[{"pin":1,"trecho":"Dormi mal"}],"comeca":[
+        evening(second, before, """"termina":[{"pin":1,"trecho":"Dormi mal"}],"comeca":[
             {"trecho":"vou casar com a Ana","quando":null},
             {"frase":2,"trecho":"Ana","quando":"2026-01-01"},
-            {"frase":1,"trecho":"Dormi mal","quando":null,"passa":false}]}""") {
+            {"frase":1,"trecho":"Dormi mal","quando":null,"passa":false}]""") {
             val pin = pins.startingOn(second).single()
             assertEquals("a name alone becomes its sentence", "Quinta vou sair com a Ana.", pin.quote)
             assertNull("a day that is over is not when it happens", pin.due)
@@ -125,7 +124,7 @@ class PinsTest {
             assertEquals(emptyList<Pin>(), pins.open)
         }
         evening(fourth.plusDays(1), "Nada demais.", nothing)
-        val sent = looks().last().user
+        val sent = asked.last().user
         assertFalse(sent, "<pins>" in sent)
         assertTrue(sent, "<recusados>\n- Quinta vou sair com a Ana\n" in sent)
     }
@@ -136,9 +135,9 @@ class PinsTest {
         evening(second, "$before\nDepois ainda fui na casa da minha vó e jantei lá.", plan) {
             assertEquals(Choice.Yes, pins.startingOn(second).single().choice)
         }
-        assertEquals(2, looks().size)
+        assertEquals(2, asked.size)
         evening(second, "$before\nDepois ainda fui na casa da minha vó e jantei lá.", plan) { resume() }
-        assertEquals("the same day is not read again", 2, looks().size)
+        assertEquals("the same day is not read again", 2, asked.size)
     }
 
     @Test
@@ -170,31 +169,35 @@ class PinsTest {
     }
 
     @Test
-    fun `without the network the questions stand and it is tried again`() {
+    fun `without the network it is all tried again together`() {
         evening(second, before, null) {
-            assertNull(trouble)
+            assertEquals(Trouble.Kind.Offline, trouble?.second)
             assertEquals(emptyList<Pin>(), pins.startingOn(second))
         }
-        evening(second, before, plan) {
-            // The day was already read, so this is only what was missing.
-            assertEquals(emptyList<Pin>(), pins.startingOn(second))
-            resume()
-            settle()
-            assertEquals(1, pins.startingOn(second).size)
-        }
-        assertEquals(1, asked.count { it.name == "leitura_do_dia" })
+        evening(second, before, plan) { assertEquals(1, pins.startingOn(second).size) }
+        assertEquals(2, asked.size)
     }
 
     @Test
-    fun `a day with danger in it is not looked through for pins`() {
-        evening(second, before, plan, danger = true) { resume() }
-        assertEquals(emptyList<Ask>(), looks())
+    fun `a day with danger in it offers no pin`() {
+        evening(second, before, plan, danger = true) { assertEquals(emptyList<Pin>(), pins.startingOn(second)) }
+    }
+
+    @Test
+    fun `a pin goes with the words around it and not with the whole day`() {
+        val pin = Pin("a", second, "Quinta vou sair com a Ana", fourth, Choice.Yes)
+        PinFiles(File(temp.root, "pins")).write(second, DayPins(listOf(pin)))
+        PageFiles(File(temp.root, "dias")).write(Page(second, before))
+        evening(fourth, after, outcome)
+        val sent = asked.single().user.substringAfter("<pins>").substringBefore("</pins>")
+        assertTrue(sent, "Ela que chamou." in sent)
+        assertFalse(sent, "Dormi mal" in sent)
     }
 
     @Test
     fun `the days ahead are written out`() {
         evening(second, before, nothing)
-        assertTrue(looks().single().user.endsWith("2027-02-15, segunda; 2027-02-16, terça."))
-        assertTrue("2027-02-04, quinta" in looks().single().user)
+        assertTrue(asked.single().user.contains("2027-02-15, segunda; 2027-02-16, terça."))
+        assertTrue("2027-02-04, quinta" in asked.single().user)
     }
 }

@@ -8,10 +8,7 @@ import com.vinijnq.diari.diary.Saver
 import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.ScheduledExecutorService
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,8 +46,6 @@ data class OpenPin(val pin: Pin, val around: String)
 data class DayPins(
     val pins: List<Pin> = emptyList(),
     val endings: List<Ending> = emptyList(),
-    /** The text it was made from, reduced to its letters. Null while nobody looked. */
-    val readFrom: String? = null,
 )
 
 /**
@@ -59,8 +54,6 @@ data class DayPins(
 class Pins(
     folder: File,
     private val diary: Diary,
-    private val reader: Reader,
-    private val scope: CoroutineScope,
     writer: ScheduledExecutorService,
 ) {
     private val files = PinFiles(folder)
@@ -68,7 +61,6 @@ class Pins(
     private var days: Map<LocalDate, DayPins> by mutableStateOf(
         files.dates().mapNotNull { date -> files.read(date)?.let { date to it } }.toMap(),
     )
-    private var job: Job? = null
 
     val saveFailed: Boolean get() = saver.failed
 
@@ -122,38 +114,24 @@ class Pins(
         }
     }
 
-    /** Looks for what starts and ends in the open day. Nobody waits for it: what it finds shows up when it is there. */
-    internal fun look() {
-        val page = diary.open
-        if (!page.finished || page.text.isBlank() || job?.isActive == true) return
-        if (of(page.date).readFrom?.let(page.text::isAboutTheSameAs) == true) return
-        job = scope.launch {
-            val found = try {
-                val before = open.filter { it.date < page.date }
-                val around = withContext(Dispatchers.IO) { before.map { OpenPin(it, around(it)) } }
-                val refused = days.filterKeys { it > page.date.minusDays(REFUSED_FOR) }.values
-                    .flatMap { it.pins }.filter { it.choice == Choice.No }.map { it.quote }
-                reader.pins(DayText(page.date, page.text), around, refused)
-            } catch (e: Trouble) {
-                // The network comes back, and then it is tried again. A model that cannot do it is not asked all night.
-                if (e.kind != Trouble.Kind.Confused && e.kind != Trouble.Kind.Refused) return@launch
-                Reader.Pinned(emptyList(), emptyList())
-            }
-            change(page.date) { day ->
-                // What he already answered stays, and is not offered a second time.
-                val pins = day.pins.filter { it.choice != Choice.Waiting }
-                val endings = day.endings.filter { it.choice != Choice.Waiting }
-                DayPins(
-                    pins = pins + found.starts.filter { new -> pins.none { it.quote.isIn(new.quote) } },
-                    endings = endings + found.ends.filter { new -> endings.none { it.pin == new.pin && it.quote.isIn(new.quote) } },
-                    readFrom = page.text.letters(),
-                )
-            }
-        }
+    /** The pins that [date] may end. */
+    internal suspend fun openBefore(date: LocalDate): List<OpenPin> {
+        val before = open.filter { it.date < date }
+        return withContext(Dispatchers.IO) { before.map { OpenPin(it, around(it)) } }
     }
 
-    internal fun stop() {
-        job?.cancel()
+    /** What he did not want lately, so that it is not offered again in other words. */
+    internal fun refusedUntil(date: LocalDate): List<String> = days.filterKeys { it > date.minusDays(REFUSED_FOR) }.values
+        .flatMap { it.pins }.filter { it.choice == Choice.No }.map { it.quote }
+
+    /** Offers what was found in [date]. What he already answered stays, and is not offered a second time. */
+    internal fun offer(date: LocalDate, found: Reader.Pinned) = change(date) { day ->
+        val pins = day.pins.filter { it.choice != Choice.Waiting }
+        val endings = day.endings.filter { it.choice != Choice.Waiting }
+        DayPins(
+            pins = pins + found.starts.filter { new -> pins.none { it.quote.isIn(new.quote) } },
+            endings = endings + found.ends.filter { new -> endings.none { it.pin == new.pin && it.quote.isIn(new.quote) } },
+        )
     }
 
     internal fun forget(date: LocalDate) {
@@ -174,6 +152,7 @@ class Pins(
 
     private fun change(date: LocalDate, change: (DayPins) -> DayPins) {
         val now = change(of(date))
+        if (now == of(date)) return
         days = days + (date to now)
         saver.save(date, now)
     }
@@ -193,7 +172,6 @@ class PinFiles(folder: File) : DayFiles<DayPins>(folder, ::encode, ::decode) {
     companion object {
         fun encode(day: DayPins): String = JSONObject()
             .put("diari", 1)
-            .put("lidoDe", day.readFrom ?: JSONObject.NULL)
             .put("comeca", JSONArray(day.pins.map { pin ->
                 JSONObject()
                     .put("id", pin.id)
@@ -222,7 +200,6 @@ class PinFiles(folder: File) : DayFiles<DayPins>(folder, ::encode, ::decode) {
                 endings = all.getJSONArray("termina").objects().map {
                     Ending(it.getString("pin"), it.getString("trecho"), Choice.of(it.text("escolha")))
                 },
-                readFrom = all.text("lidoDe"),
             )
         }
     }

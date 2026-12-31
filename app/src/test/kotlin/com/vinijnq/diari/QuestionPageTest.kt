@@ -33,7 +33,6 @@ class AppWithFakeMind : DiariApplication() {
             {"frase":1,"trecho":"caminho mais longo","depois_da":1,"pergunta":"O que tinha nesse caminho que fez tu não querer chegar logo?"},
             {"frase":4,"trecho":"uma história","depois_da":4,"pergunta":"O que ela conta diferente cada vez que conta essa história?"}]}""",
         "mais_fundo" to """{"risco":false,"pergunta":"E quem mais tava passando ali?","antigo":null}""",
-        "caderno" to """{"dias":[]}""",
     )
 
     override fun mind() = Mind { mind.think(it) }
