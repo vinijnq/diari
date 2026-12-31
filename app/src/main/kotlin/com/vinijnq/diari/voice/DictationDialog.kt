@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,7 +47,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -60,7 +59,6 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.vinijnq.diari.settings.Explained
 import com.vinijnq.diari.ui.DiariTheme
 import com.vinijnq.diari.ui.glass.DiariGlassBackdrop
 import com.vinijnq.diari.ui.glass.DiariGlassGlyph
@@ -143,7 +141,7 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                failure = "Não consegui baixar o modelo. Confere a conexão e o espaço no celular."
+                failure = "Não consegui baixar o modelo. Confere a conexão e o espaço."
             }
             phase = Phase.Start
         }
@@ -165,7 +163,7 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
                     onDecoding = { withContext(Dispatchers.Main.immediate) { phase = Phase.Decode } },
                 )
                 if (draft.isBlank()) {
-                    failure = "Não peguei nenhuma fala. Tenta gravar de novo."
+                    failure = "Não peguei nenhuma fala."
                     phase = Phase.Start
                 } else {
                     phase = Phase.Draft
@@ -177,7 +175,7 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
                 failure = problem.message
                 phase = Phase.Start
             } catch (_: Exception) {
-                failure = "Não consegui transcrever. Tenta gravar de novo."
+                failure = "Não consegui transcrever."
                 phase = Phase.Start
             } catch (_: LinkageError) {
                 failure = "O motor de ditado não tá disponível neste aparelho."
@@ -192,7 +190,7 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
         if (phase == Phase.Asking) {
             if (allowed) record() else {
                 phase = askingFrom
-                failure = "Permite o microfone nos ajustes do Android pra ditar."
+                failure = "Permite o microfone nos ajustes do Android."
             }
         }
     }
@@ -220,9 +218,10 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
         }
     }
 
+
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(32.dp)
     Dialog(
         onDismissRequest = ::cancel,
         properties = DialogProperties(
@@ -235,98 +234,144 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
             Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            // Small/landscape windows and large accessibility text get a single scroll rail.
-            // No fixed footer can hide Cancel or the confirmation action there.
             val compact = maxHeight < 500.dp || LocalDensity.current.fontScale >= 1.5f
             val wholeScroll = if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier
-            // A platform Dialog lives in another window, so it cannot sample the page's glass backdrop.
-            // The shared glass modifier supplies its opaque, accessible fallback here.
+            // A secure Dialog lives in its own window and cannot sample the page's Haze source.
+            // Use the shared opaque fallback; never capture an image of private diary content.
             Column(
-                Modifier.widthIn(max = 420.dp).fillMaxWidth()
+                Modifier.widthIn(max = 380.dp).fillMaxWidth()
                     .diariGlass(backdrop = null, shape = shape)
                     .then(wholeScroll)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Column(
-                    if (compact) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    VoiceHeading(phase == Phase.Record)
-
-                    when (phase) {
-                        Phase.Start -> if (ready) {
-                            Explained("Fala do teu jeito. O texto é transcrito aqui no celular, sem correção automática.")
-                        } else {
-                            Explained("Baixa o modelo de português uma vez (34 MB). Depois, dá pra ditar sem internet.")
+                // Only first-use consent, recoverable errors and spoken text need multiline content.
+                if (phase == Phase.Draft || (phase == Phase.Start && !ready) || failure != null) {
+                    Column(
+                        if (compact) Modifier else Modifier.weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (phase == Phase.Start && !ready) {
+                            BasicText(
+                                "Português · 34 MB",
+                                Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                style = rememberStyle(cuts.weekday, 24.sp).copy(color = colors.text),
+                            )
+                            BasicText(
+                                "Offline. O áudio não é salvo.",
+                                Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                style = rememberStyle(cuts.month, 18.sp).copy(color = colors.soft),
+                            )
                         }
-                        Phase.Asking -> PhaseText("Preciso do microfone pra gravar.")
-                        Phase.Download -> DownloadMeter(value)
-                        Phase.Record -> RecordingMeter(value)
-                        Phase.Decode -> PhaseText("Transcrevendo no celular…")
-                        Phase.Draft -> {
-                            Explained("Confere o que o modelo ouviu. O texto entra no diário do jeito que foi transcrito.")
-                            Column(
-                                Modifier.fillMaxWidth()
-                                    .background(colors.background, RoundedCornerShape(18.dp))
-                                    .border(1.dp, colors.hairline.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Overline("TRANSCRIÇÃO")
-                                // Keep exactly the engine's words: the preview is never an input field or a rewriting pass.
-                                val previewScroll = if (compact) Modifier else Modifier.heightIn(max = 220.dp)
-                                    .verticalScroll(rememberScrollState())
-                                BasicText(
-                                    draft,
-                                    Modifier.fillMaxWidth().then(previewScroll),
-                                    style = rememberStyle(cuts.body, 27.sp).copy(color = colors.text),
-                                )
-                            }
+                        if (phase == Phase.Draft) {
+                            // The diary text itself: no form field, no correction or rewriting pass.
+                            BasicText(
+                                draft,
+                                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                                style = rememberStyle(cuts.body, 27.sp).copy(color = colors.text),
+                            )
                         }
-                    }
-                    failure?.let {
-                        BasicText(
-                            it,
-                            Modifier.fillMaxWidth()
-                                .background(colors.selection, RoundedCornerShape(14.dp))
-                                .padding(14.dp)
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                            style = rememberStyle(cuts.month, 22.sp).copy(color = colors.text),
-                        )
+                        failure?.let {
+                            BasicText(
+                                it,
+                                Modifier.fillMaxWidth().padding(horizontal = 6.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                                style = rememberStyle(cuts.month, 19.sp).copy(color = recordingInk(colors.dark)),
+                            )
+                        }
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    when (phase) {
-                        Phase.Start -> if (ready) {
-                            VoiceAction("Gravar", glyph = DiariGlassGlyph.Microphone, onTap = ::startRecording)
-                        } else VoiceAction("Baixar modelo", onTap = ::download)
+                val closeName = if (phase == Phase.Start) "Fechar" else "Cancelar"
+                when (phase) {
+                    Phase.Start -> Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (ready) {
+                            VoiceTextAction(
+                                "Gravar", Modifier.weight(1f),
+                                glyph = DiariGlassGlyph.Microphone, onTap = ::startRecording,
+                            )
+                        } else VoiceTextAction("Baixar modelo", Modifier.weight(1f), onTap = ::download)
+                        VoiceIconAction(closeName, DiariGlassGlyph.Close, onTap = ::cancel)
+                    }
 
-                        Phase.Record -> VoiceAction("Parar e transcrever", glyph = DiariGlassGlyph.Stop) {
+                    Phase.Asking, Phase.Decode, Phase.Download -> Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        when (phase) {
+                            Phase.Asking -> StateText("Permissão…", Modifier.weight(1f))
+                            Phase.Decode -> StateText("Transcrevendo…", Modifier.weight(1f))
+                            Phase.Download -> DownloadMeter(value, Modifier.weight(1f))
+                            else -> Unit
+                        }
+                        VoiceIconAction(closeName, DiariGlassGlyph.Close, onTap = ::cancel)
+                    }
+
+                    Phase.Record -> {
+                        val finishRecording: () -> Unit = {
                             stop?.stop()
                             phase = Phase.Decode
                         }
-
-                        Phase.Draft -> {
-                            VoiceAction("Adicionar ao dia", glyph = DiariGlassGlyph.Check) {
-                                if (!inserting) {
-                                    inserting = true
-                                    if (onInsert(draft)) dismiss() else {
-                                        inserting = false
-                                        failure = "Não consegui adicionar. O texto do dia não mudou."
-                                    }
+                        if (LocalDensity.current.fontScale >= 1.5f || maxWidth < 300.dp) {
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                RecordingMeter(value, Modifier.fillMaxWidth())
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    VoiceIconAction(closeName, DiariGlassGlyph.Close, onTap = ::cancel)
+                                    VoiceIconAction(
+                                        "Parar e transcrever", DiariGlassGlyph.Stop,
+                                        prominent = true, onTap = finishRecording,
+                                    )
                                 }
                             }
-                            VoiceAction("Gravar de novo", prominent = false, onTap = ::startRecording)
+                        } else Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RecordingMeter(value, Modifier.weight(1f))
+                            VoiceIconAction(
+                                "Parar e transcrever", DiariGlassGlyph.Stop,
+                                prominent = true, onTap = finishRecording,
+                            )
+                            VoiceIconAction(closeName, DiariGlassGlyph.Close, onTap = ::cancel)
                         }
-                        else -> Unit
                     }
-                    VoiceAction(
-                        if (phase == Phase.Start) "Fechar" else "Cancelar",
-                        prominent = false,
-                        onTap = ::cancel,
-                    )
+
+                    Phase.Draft -> Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        VoiceIconAction(closeName, DiariGlassGlyph.Close, onTap = ::cancel)
+                        Spacer(Modifier.weight(1f))
+                        VoiceIconAction("Gravar de novo", DiariGlassGlyph.Microphone, onTap = ::startRecording)
+                        VoiceIconAction(
+                            "Adicionar ao dia",
+                            DiariGlassGlyph.Check,
+                            prominent = true,
+                        ) {
+                            if (!inserting) {
+                                inserting = true
+                                if (onInsert(draft)) dismiss() else {
+                                    inserting = false
+                                    failure = "Não consegui adicionar. O texto do dia não mudou."
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -334,70 +379,34 @@ internal fun DictationDialog(engine: DictationEngine, onDismiss: () -> Unit, onI
 }
 
 @Composable
-private fun VoiceHeading(recording: Boolean) {
-    val colors = DiariTheme.colors
-    val cuts = rememberCuts()
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Overline("NO APARELHO")
-            BasicText(
-                "Ditado",
-                Modifier.semantics { heading() },
-                style = rememberStyle(cuts.day.copy(size = 35, optical = 35)).copy(color = colors.text),
-            )
-        }
-        Box(
-            Modifier.size(58.dp)
-                .background(colors.selection, CircleShape)
-                .border(1.dp, colors.hairline.copy(alpha = 0.55f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            DiariGlassIcon(
-                DiariGlassGlyph.Microphone,
-                modifier = Modifier.size(28.dp),
-                color = if (recording) recordingInk(colors.dark) else colors.glassContent,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Overline(label: String) {
+private fun StateText(label: String, modifier: Modifier = Modifier) {
     BasicText(
         label,
-        style = rememberStyle(rememberCuts().hint.copy(size = 12, weight = 600)).copy(
-            color = DiariTheme.colors.soft,
-            letterSpacing = 1.4.sp,
-        ),
+        modifier.padding(start = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        style = rememberStyle(rememberCuts().weekday, 22.sp).copy(color = DiariTheme.colors.text),
     )
 }
 
 @Composable
-private fun PhaseText(label: String) {
-    Explained(label, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-}
-
-@Composable
-private fun DownloadMeter(percent: Int) {
+private fun DownloadMeter(percent: Int, modifier: Modifier = Modifier) {
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
     val value = percent.coerceIn(0, 100)
     val fraction by animateFloatAsState(value / 100f)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) { PhaseText("Baixando o modelo…") }
-            BasicText("$value%", style = rememberStyle(cuts.weekday).copy(color = colors.text))
-        }
+    Column(modifier.padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BasicText(
+            "Baixando…",
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = rememberStyle(cuts.weekday, 18.sp).copy(color = colors.soft),
+        )
+        BasicText(
+            "$value%",
+            style = rememberStyle(cuts.day.copy(size = 30, optical = 30)).copy(
+                color = colors.text, fontFeatureSettings = "tnum",
+            ),
+        )
         Box(
-            Modifier.fillMaxWidth().height(6.dp)
+            Modifier.fillMaxWidth().height(4.dp)
                 .clip(CircleShape)
                 .background(colors.hairline.copy(alpha = 0.48f))
                 .semantics { progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..100f, 0) },
@@ -407,45 +416,73 @@ private fun DownloadMeter(percent: Int) {
                     .background(colors.text, CircleShape),
             )
         }
-        Explained("É uma só vez. O modelo fica neste celular.")
     }
 }
 
 @Composable
-private fun RecordingMeter(seconds: Int) {
+private fun RecordingMeter(seconds: Int, modifier: Modifier = Modifier) {
     val colors = DiariTheme.colors
     val ink = recordingInk(colors.dark)
-    val cuts = rememberCuts()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(Modifier.size(8.dp).background(ink, CircleShape))
-            BasicText(
-                "Gravando",
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = rememberStyle(cuts.weekday).copy(color = colors.text),
-            )
-        }
-        val timer = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+    val timer = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+    Row(
+        modifier.padding(start = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.size(8.dp).background(ink, CircleShape)
+                .semantics { contentDescription = "Gravando"; liveRegion = LiveRegionMode.Polite },
+        )
         BasicText(
             timer,
-            style = rememberStyle(cuts.day.copy(size = 48, optical = 48)).copy(
+            style = rememberStyle(rememberCuts().day.copy(size = 31, optical = 31)).copy(
                 color = colors.text,
                 fontFeatureSettings = "tnum",
             ),
         )
-        Explained("Até $RECORDING_MINUTES minutos por vez. O áudio não é salvo.")
     }
 }
 
 private fun recordingInk(dark: Boolean) = if (dark) Color(0xFFF6A092) else Color(0xFFAD3A2C)
 
 @Composable
-private fun VoiceAction(
+private fun VoiceIconAction(
     name: String,
-    prominent: Boolean = true,
+    glyph: DiariGlassGlyph,
+    prominent: Boolean = false,
+    onTap: () -> Unit,
+) {
+    val colors = DiariTheme.colors
+    val touches = remember { MutableInteractionSource() }
+    val pressed by touches.collectIsPressedAsState()
+    val alpha by animateFloatAsState(if (pressed) 0.72f else 1f)
+    Box(
+        Modifier.size(if (prominent) 56.dp else 48.dp)
+            .graphicsLayer { this.alpha = alpha }
+            .clip(CircleShape)
+            .then(if (prominent) Modifier.background(colors.text, CircleShape) else Modifier)
+            .semantics { contentDescription = name }
+            .clickable(
+                interactionSource = touches,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = name,
+                onClick = onTap,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        DiariGlassIcon(
+            glyph,
+            modifier = Modifier.size(if (prominent) 25.dp else 22.dp),
+            color = if (prominent) colors.background else colors.glassContent,
+        )
+    }
+}
+
+@Composable
+private fun VoiceTextAction(
+    name: String,
+    modifier: Modifier = Modifier,
     glyph: DiariGlassGlyph? = null,
     onTap: () -> Unit,
 ) {
@@ -454,12 +491,10 @@ private fun VoiceAction(
     val pressed by touches.collectIsPressedAsState()
     val alpha by animateFloatAsState(if (pressed) 0.74f else 1f)
     val shape = RoundedCornerShape(28.dp)
-    val ink = if (prominent) colors.background else colors.glassContent
-    val surface = if (prominent) Modifier.background(colors.text, shape) else Modifier
     Row(
-        Modifier.fillMaxWidth().heightIn(min = if (prominent) 54.dp else 48.dp)
+        modifier.heightIn(min = 56.dp)
             .graphicsLayer { this.alpha = alpha }
-            .clip(shape).then(surface)
+            .clip(shape).background(colors.text, shape)
             .clickable(
                 interactionSource = touches,
                 indication = null,
@@ -467,14 +502,17 @@ private fun VoiceAction(
                 onClickLabel = name,
                 onClick = onTap,
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (glyph != null) DiariGlassIcon(glyph, color = ink)
+        if (glyph != null) DiariGlassIcon(glyph, color = colors.background)
         BasicText(
             name,
-            style = rememberStyle(rememberCuts().weekday, 22.sp).copy(color = ink, textAlign = TextAlign.Center),
+            style = rememberStyle(rememberCuts().weekday, 22.sp).copy(
+                color = colors.background,
+                textAlign = TextAlign.Center,
+            ),
         )
     }
 }
