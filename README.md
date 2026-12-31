@@ -32,6 +32,7 @@ A assinatura vem do secret `SIGNING_KEY`. Essa chave nunca pode mudar: com outra
 - `ai/`: a IA. `Prompts.kt` é o que ela lê antes de cada passo, `Reader.kt` confere o que ela responde, `Questions.kt` decide quando chamar e guarda tudo.
 - `voice/`: o ditado em português, direto no celular.
 - `ui/`: o nosso próprio kit de UI, com as cores e a Literata.
+- `ui/glass/`: o vidro, os botões que flutuam e os painéis. As regras dele estão em [docs/liquid-glass.md](docs/liquid-glass.md).
 - `gradle/libs.versions.toml`: todas as versões.
 
 O código fica em `app/src/main/kotlin/com/vinijnq/diari/`.
@@ -46,7 +47,7 @@ No celular, sem cópia em outro lugar: apagar o app apaga o diário. Tudo em `fi
 
 ## Ditado
 
-Toca no microfone ao lado da data de hoje. Na primeira vez, baixa os modelos de português e de
+Toca no microfone, embaixo da página de hoje. Na primeira vez, baixa os modelos de português e de
 detecção de fala (~34 MB juntos; ~39 MB no armazenamento). Depois é só gravar, parar, conferir a
 transcrição e adicionar ao fim da página. Dá pra gravar até cinco minutos por trecho.
 

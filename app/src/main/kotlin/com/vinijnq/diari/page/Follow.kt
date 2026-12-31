@@ -18,8 +18,8 @@ import kotlinx.coroutines.launch
 class Follow(
     private val scroll: ScrollState,
     private val scope: CoroutineScope,
-    private val above: Float,
-    private val below: Float,
+    private val above: () -> Float,
+    private val below: () -> Float,
 ) {
     /** Height of what can be seen, without the keyboard. */
     var window = 0
@@ -91,8 +91,8 @@ class Follow(
         val at = places[writing]?.takeIf { it.isAttached } ?: return null
         val page = content?.takeIf { it.isAttached } ?: return null
         val origin = page.localPositionOf(at, Offset.Zero).y
-        val lowest = origin + caret.top - above
-        val highest = origin + caret.bottom + below - window
+        val lowest = origin + caret.top - above()
+        val highest = origin + caret.bottom + below() - window
         val now = scroll.value.toFloat()
         val target = when {
             now < highest -> ceil(highest)

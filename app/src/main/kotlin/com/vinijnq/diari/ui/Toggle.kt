@@ -11,33 +11,28 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
 /** On or off. Only drawn: the whole line it sits on is what gets tapped. */
 @Composable
 fun Toggle(on: Boolean, modifier: Modifier = Modifier) {
     val colors = DiariTheme.colors
-    val at by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 700f))
+    val at by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.75f, stiffness = 600f), label = "toggle")
     Spacer(
-        modifier.size(42.dp, 24.dp).drawBehind {
-            val line = 1.5.dp.toPx()
-            val round = CornerRadius(size.height / 2)
+        modifier.size(54.dp, 32.dp).drawBehind {
             val part = at.coerceIn(0f, 1f)
-            drawRoundRect(colors.text, alpha = part, cornerRadius = round)
+            drawRoundRect(lerp(colors.hairline.copy(alpha = 0.55f), colors.text, part), cornerRadius = CornerRadius(size.height / 2))
+            // The knob stretches a little on its way, like a drop.
+            val far = 3.dp.toPx()
+            val tall = size.height - 2 * far
+            val wide = tall + 5.dp.toPx() * (1f - abs(2 * part - 1f))
             drawRoundRect(
-                color = lerp(colors.hairline, colors.text, part),
-                topLeft = Offset(line / 2, line / 2),
-                size = Size(size.width - line, size.height - line),
-                cornerRadius = round,
-                style = Stroke(line),
-            )
-            val far = size.height / 2
-            drawCircle(
-                color = lerp(colors.hairline, colors.background, part),
-                radius = 7.dp.toPx(),
-                center = Offset(far + (size.width - 2 * far) * at, far),
+                color = if (colors.dark) lerp(colors.text, colors.background, part) else colors.background,
+                topLeft = Offset(far + (size.width - 2 * far - wide) * at, far),
+                size = Size(wide, tall),
+                cornerRadius = CornerRadius(tall / 2),
             )
         },
     )

@@ -70,7 +70,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # Robolectric's software rendering only validates layout, never GPU refraction.
+      # Drawn by the hardware pipeline, so the glass in them is the real shader. See docs/liquid-glass.md.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diari-staging-synthetic-layout-${{ github.sha }}

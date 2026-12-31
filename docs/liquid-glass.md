@@ -1,55 +1,44 @@
 # Liquid Glass
 
-The core renderer in `ui/glass/DiariGlass.kt` uses the Android implementation of Haze
-2.3.0 to sample a live Compose source without rasterizing a screenshot in application code.
-Android 13+ uses a refractive shader: a 2.8 dp depth blur, 50 dp maximum displacement
-(limited by the actual material size), a secondary refraction-detail pass and directional
-specular/rim lighting. Tone mapping and a thinner tint preserve foreground contrast without
-hiding the warp. Android 12 and 12L use Haze's hardware blur fallback, not refraction. On low-RAM devices, high system contrast, disabled effects, or unavailable source,
-use opaque, high-contrast chrome. Material 3 is deliberately not a dependency.
+Only what floats is glass: the round buttons, the bar, the search and the sheets. What there is to read is
+paper and never glass. The renderer is [Haze](https://chrisbanes.github.io/haze/2.3.0/) 2.3.0, without Material.
 
-Use one `rememberDiariGlassBackdrop()` inside each unlocked scene, tag only the content that
-should appear behind the chrome with `diariGlassSource`, and place the `diariGlass` controls
-as overlapping siblings. Never tag the controls themselves, password inputs, or the lock
-screen. That would capture the wrong content. A separate private dialog should call
-`diariGlass(backdrop = null)` instead; do not carry the source across a lock or window.
-If a private source changes, key the composition on the scene/date and dispose the old scene.
-Source retention is explicitly configured to clear unavailable background frames. There is no
-diary bitmap persisted, no permission for screen capture, and no photo or remote dependency.
+## The rules
 
-## Visual acceptance on an Android device
+- **What stands on the glass is easy to read, whatever passes behind it.** The page is blurred at full depth, with no
+  sharp copy of it on top (`refractionDetailIntensity = 0`). Only the rim bends light.
+- **Two thicknesses, `Pane.Control` and `Pane.Panel`**, and nothing else. A new control does not get its own numbers.
+- **One bar for all the days.** The pager is the source and the bar is a sibling over it, so days pass under a glass
+  that stays still. Never put a bar inside a page.
+- **The glass is a sibling of its source, drawn after it.** Never a child: it would look at itself.
+- **Sheets, not dialogs.** A `Dialog` is another window and cannot see the page. `GlassSheet` is drawn in the same
+  window, inside the `SheetStage` around the app, which only samples while a sheet is up.
+- **`Dissolve` at both ends.** Text goes out into the paper past the glass instead of being cut by it.
 
-1. Temporarily put a 12 dp black/white grid (or parallel vertical strokes) and a large colored
-   rectangle on the scrollable surface underneath one capsule; mark that surface as source.
-   Use synthetic content only, not someone's diary. Use the default full shader on a phone
-   running Android 13+. A moving line must visibly bend toward the capsule's curved edge,
-   and the highlight must follow its shape. The foreground glyph/text must remain sharp.
-   Merely blurred, translucent, or uniformly shifted lines do not pass.
-2. Fling the backing content and tap or hold the capsule. Check accurate sampling while both
-   layers move, a small spring response without moving the click target, and no trail or
-   self-capture. Repeat with light and dark theme, large fonts and reduce effects.
-3. Repeat on Android 12/12L: live blur and outline are expected, not refractive distortion.
-   High contrast, low-RAM, null backdrop and disabled effects should draw opaque chrome
-   with no source demand. The opaque fallback has a beveled edge, mild tonal gradient and contact
-   shadow; it is an intentionally solid surface, not fake refraction. Confirm that all labels have adequate contrast and controls can
-   be reached with TalkBack/keyboard and a minimum 48 dp hit target.
-4. Exercise the real screen's native WritingView during editing, IME transitions, caret
-   selection, and screen rotation. Verify no layout or text changes and no stale glyphs
-   while scrolling. Lock/reopen the app and navigate between days: old private text must
-   never be visible in a glass layer after leaving the scene.
-5. Test release-like build on physical hardware at its normal refresh rate. Compare
-   `FrameTimingMetric` (especially frame overrun) with glass disabled. If slow, reduce the
-   surface area first; only then lower optical quality. Avoid glass on every diary entry.
+## Where things are
 
-The renderer-selection and tint/graded-contrast policy have host unit tests. A synthetic
-grid/capsule fixture in `DiariGlassFallbackVisualTest` produces light and dark layout shots
-when `DIARI_SHOTS` is set. It exercises both a source-backed control rendered to a software
-canvas and an intentionally opaque control, with click semantics. Those images are **fallback
-only**. CI and Robolectric do not validate the real GPU optics or AndroidView pixels:
-those need the physical test above. On-device, Haze checks actual hardware Canvas and shader
-support on each draw; its automatic fallback must not be reported as real refraction.
-A blank uniform paper background naturally provides no lines to displace, so verify
-refraction by scrolling a real line beneath the dock rather than judging a still empty page.
+- `ui/glass/DiariGlass.kt`: the material, and when it is used.
+- `ui/glass/GlassControls.kt`: the button, the search, and the measures they all share.
+- `ui/glass/GlassScene.kt`: the screens that are not a page, the bar and the fades.
+- `ui/glass/GlassSheet.kt`: the sheets.
 
-Upstream: https://chrisbanes.github.io/haze/2.3.0/ and
-https://chrisbanes.github.io/haze/2.3.0/recipes/#privacy-sensitive-source-transitions.
+## When it is not the full glass
+
+- Android 12 and 12L blur without bending: there is no shader there.
+- Low RAM and high contrast get the same shapes in a solid color. So does everything with a null backdrop: the locked
+  page and the settings, where the key is typed.
+
+Sources live in memory inside one unlocked scene, and `ClearWhenUnavailable` drops the last frame with it.
+
+## Looking at it
+
+```sh
+DIARI_SHOTS=/tmp/shots ./gradlew :app:testReleaseUnitTest
+```
+
+`app/build.gradle.kts` puts Robolectric on the hardware pipeline, so these pictures run the real shader. `TourTest`
+walks through the app with a status bar, gestures and a keyboard, in the light, in the dark and on Android 12. **Look
+at the pictures before calling a change to the glass done.** Drawing a view on a `Canvas(bitmap)` takes the software
+path, which never shows the glass.
+
+What they do not show is how fast it is: scroll a long day and turn some pages on a real phone.

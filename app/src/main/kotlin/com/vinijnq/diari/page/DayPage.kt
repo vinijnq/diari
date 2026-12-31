@@ -39,8 +39,8 @@ fun OpenDayPage(
     scroll: ScrollState,
     onSettings: () -> Unit,
     header: @Composable () -> Unit,
+    onFinish: () -> Unit,
     passage: IntRange? = null,
-    actions: PageActions? = null,
 ) {
     val date = diary.openDate
     // Read without watching it, or every key would compose the page again.
@@ -70,18 +70,10 @@ fun OpenDayPage(
             diary.isBlank -> PageEnd.Empty
             else -> PageEnd.Open
         },
-        onFinish = {
-            if (!diary.isFinished && !diary.isBlank) {
-                diary.finish(true)
-                writing.rest()
-                questions.settle(date, diary.open.text)
-                questions.read()
-            }
-        },
+        onFinish = onFinish,
         onTapBelow = { startWriting(diary.open.text.length) },
         scroll = scroll,
         header = header,
-        actions = actions,
         below = {
             if (finished) {
                 Murmur(
@@ -149,6 +141,15 @@ private fun Questions.answerOf(date: LocalDate, mark: String, turn: Int): String
     of(date).marks.find { it.id == mark }?.turns?.getOrNull(turn)?.answer.orEmpty()
 }
 
+/** Closes the open day, if it has anything in it, and has it read. */
+fun finishDay(diary: Diary, questions: Questions, writing: WritingState) {
+    if (diary.isFinished || diary.isBlank) return
+    diary.finish(true)
+    writing.rest()
+    questions.settle(diary.openDate, diary.open.text)
+    questions.read()
+}
+
 /** If the paragraph waiting at the end was left there long ago, what comes next is another moment. */
 fun WritingState.openPauseAfter(diary: Diary) {
     if (diary.isAfterPause()) openPauseAtEnd()
@@ -162,7 +163,6 @@ fun PastDayPage(
     scroll: ScrollState,
     header: @Composable () -> Unit,
     passage: IntRange? = null,
-    actions: PageActions? = null,
 ) {
     val still = remember { WritingState() }
     val spots = remember(page) { Snapshot.withoutReadObservation { questions.of(page.date) }.placesIn(page.text).map { Spot(it, page.text) } }
@@ -173,7 +173,6 @@ fun PastDayPage(
         onTapBelow = { open = null },
         scroll = scroll,
         header = header,
-        actions = actions,
     ) {
         MarkedWriting(
             state = still,
@@ -212,6 +211,6 @@ private fun SaveWarning() {
     BasicText(
         "Não salvei. Deixa o app aberto e confere o espaço.",
         Modifier.padding(start = Rhythm.margin, end = Rhythm.margin, bottom = 20.dp),
-        style = rememberStyle(rememberCuts().weekday).copy(color = DiariTheme.colors.text),
+        style = rememberStyle(rememberCuts().weekday).copy(color = DiariTheme.colors.danger),
     )
 }

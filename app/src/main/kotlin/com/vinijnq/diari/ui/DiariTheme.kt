@@ -10,43 +10,50 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** Colors of our own UI kit. [ai] and [aiWash] belong to the AI alone: nothing else uses the amber accent. */
+/** Colors of our own UI kit. [ai] and [aiWash] belong to the AI alone: nothing else is green. */
 @Immutable
 data class DiariColors(
     val background: Color,
+    /** A sheet of paper lying on the page: groups in the settings, chips, fields. */
+    val surface: Color,
     val text: Color,
     val soft: Color,
     val hairline: Color,
     val selection: Color,
+    /** What cannot be undone, and the light of a running microphone. */
+    val danger: Color,
     val ai: Color,
     val aiWash: Color,
+    /** What the glass is made of where nothing may be sampled behind it. */
+    val glass: Color,
     val dark: Boolean,
-) {
-    /** Opaque base when a safe backdrop is unavailable. The pane stays in the paper and ink palette. */
-    val glassSurface: Color get() = if (dark) Color(0xFF2D2621) else Color(0xFFF7EDDF)
-    val glassContent: Color get() = text
-    val glassOutline: Color get() = if (dark) Color(0xFF59483A) else Color(0xFFC8B69F)
-}
+)
 
 private val LightColors = DiariColors(
-    background = Color(0xFFF5EBDD),
-    text = Color(0xFF302219),
-    soft = Color(0xFF6D5746),
-    hairline = Color(0xFFB9A894),
-    selection = Color(0x24302219),
-    ai = Color(0xFF875316),
-    aiWash = Color(0xFFEAD6BB),
+    background = Color(0xFFFCFCFB),
+    surface = Color(0xFFF2F2F0),
+    text = Color(0xFF18181A),
+    soft = Color(0xFF6C6C71),
+    hairline = Color(0xFFB9B9BC),
+    selection = Color(0x2418181A),
+    danger = Color(0xFFB3261E),
+    ai = Color(0xFF1C603C),
+    aiWash = Color(0xFFDEECE0),
+    glass = Color(0xFFFFFFFF),
     dark = false,
 )
 
 private val DarkColors = DiariColors(
-    background = Color(0xFF211C19),
-    text = Color(0xFFF1E6D8),
-    soft = Color(0xFFB8A89B),
-    hairline = Color(0xFF68574A),
-    selection = Color(0x33F1E6D8),
-    ai = Color(0xFFE6AC62),
-    aiWash = Color(0xFF4C3522),
+    background = Color(0xFF121213),
+    surface = Color(0xFF1D1D1F),
+    text = Color(0xFFE6E5E1),
+    soft = Color(0xFF9C9BA0),
+    hairline = Color(0xFF5A5A5E),
+    selection = Color(0x33E6E5E1),
+    danger = Color(0xFFFF9A8F),
+    ai = Color(0xFF8CCBA3),
+    aiWash = Color(0xFF1E3528),
+    glass = Color(0xFF2C2C2F),
     dark = true,
 )
 

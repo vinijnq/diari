@@ -10,6 +10,8 @@ import android.media.MediaRecorder
 import android.os.SystemClock
 import androidx.annotation.Keep
 import java.io.IOException
+import kotlin.math.log10
+import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -32,7 +34,14 @@ internal class RecordingStop {
 internal interface DictationEngine {
     val modelReady: Boolean
     suspend fun prepare(onProgress: suspend (Int) -> Unit)
-    suspend fun dictate(stop: RecordingStop, onSeconds: suspend (Int) -> Unit, onDecoding: suspend () -> Unit): String
+
+    /** [onLevel] tells ten times a second how loud it is, from 0 to 1. */
+    suspend fun dictate(
+        stop: RecordingStop,
+        onSeconds: suspend (Int) -> Unit,
+        onLevel: suspend (Float) -> Unit,
+        onDecoding: suspend () -> Unit,
+    ): String
 }
 
 internal class DictationFailure(message: String) : IOException(message)
@@ -45,11 +54,12 @@ internal class AndroidDictation(private val context: Context) : DictationEngine 
     override suspend fun dictate(
         stop: RecordingStop,
         onSeconds: suspend (Int) -> Unit,
+        onLevel: suspend (Float) -> Unit,
         onDecoding: suspend () -> Unit,
     ): String = withContext(Dispatchers.IO) {
         val samples = ShortArray(RATE * 60 * RECORDING_MINUTES)
         try {
-            val count = listen(samples, stop, onSeconds)
+            val count = listen(samples, stop, onSeconds, onLevel)
             if (count < RATE / 5) return@withContext ""
             onDecoding()
             transcribe(samples, count)
@@ -59,7 +69,12 @@ internal class AndroidDictation(private val context: Context) : DictationEngine 
     }
 
     @SuppressLint("MissingPermission") // Guard here as well as in the UI: permission might have been revoked.
-    private suspend fun listen(samples: ShortArray, stop: RecordingStop, onSeconds: suspend (Int) -> Unit): Int {
+    private suspend fun listen(
+        samples: ShortArray,
+        stop: RecordingStop,
+        onSeconds: suspend (Int) -> Unit,
+        onLevel: suspend (Float) -> Unit,
+    ): Int {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             throw DictationFailure("Permite o microfone nos ajustes do Android pra ditar.")
         }
@@ -82,6 +97,7 @@ internal class AndroidDictation(private val context: Context) : DictationEngine 
             var lastFrame = SystemClock.elapsedRealtime()
             var count = 0
             var seconds = 0
+            var heard = 0
             while (count < samples.size && !stop.stopped) {
                 currentCoroutineContext().ensureActive()
                 val n = microphone.read(samples, count, minOf(samples.size - count, BLOCK), AudioRecord.READ_NON_BLOCKING)
@@ -94,6 +110,10 @@ internal class AndroidDictation(private val context: Context) : DictationEngine 
                 } else {
                     lastFrame = SystemClock.elapsedRealtime()
                     count += n
+                    if (count - heard >= RATE / 10) {
+                        onLevel(loudness(samples, heard, count))
+                        heard = count
+                    }
                     val at = count / RATE
                     if (at != seconds) {
                         seconds = at
@@ -138,6 +158,15 @@ internal class AndroidDictation(private val context: Context) : DictationEngine 
             TinyAsrNative.close(handle)
         }
     }
+}
+
+/** How loud a stretch is, from 0 to 1, on a scale like the one of the ear: a whisper already shows. */
+internal fun loudness(samples: ShortArray, from: Int, to: Int): Float {
+    if (to <= from) return 0f
+    var sum = 0.0
+    for (i in from until to) sum += samples[i].toDouble() * samples[i]
+    val decibels = 20 * log10(sqrt(sum / (to - from)) / Short.MAX_VALUE + 1e-6)
+    return ((decibels + 55) / 45).toFloat().coerceIn(0f, 1f)
 }
 
 /** Reassemble the model's word units with its spacing. No correction, filtering or capitalization pass. */

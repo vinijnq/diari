@@ -1,28 +1,19 @@
 package com.vinijnq.diari.days
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,16 +27,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -55,16 +42,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinijnq.diari.Travel
 import com.vinijnq.diari.diary.Page
-import com.vinijnq.diari.settings.Act
 import com.vinijnq.diari.settings.Explained
-import com.vinijnq.diari.settings.SecondaryScene
-import com.vinijnq.diari.settings.SecondaryBar
-import com.vinijnq.diari.settings.SecondaryIcon
-import com.vinijnq.diari.settings.SecondarySearch
-import com.vinijnq.diari.settings.SecondaryRule
-import com.vinijnq.diari.ui.glass.DiariGlassGlyph
+import com.vinijnq.diari.ui.BigButton
+import com.vinijnq.diari.ui.Choices
 import com.vinijnq.diari.ui.DiariTheme
 import com.vinijnq.diari.ui.Rhythm
+import com.vinijnq.diari.ui.Tone
+import com.vinijnq.diari.ui.glass.DiariGlassGlyph
+import com.vinijnq.diari.ui.glass.GlassButton
+import com.vinijnq.diari.ui.glass.GlassScene
+import com.vinijnq.diari.ui.glass.GlassSearch
+import com.vinijnq.diari.ui.glass.GlassSheet
+import com.vinijnq.diari.ui.glass.SceneTitle
+import com.vinijnq.diari.ui.glass.SheetWords
+import com.vinijnq.diari.ui.monthName
 import com.vinijnq.diari.ui.monthSeenFrom
 import com.vinijnq.diari.ui.rememberCuts
 import com.vinijnq.diari.ui.rememberStyle
@@ -82,35 +73,27 @@ fun DaysScreen(
     today: LocalDate,
     read: (LocalDate) -> Page?,
     list: LazyListState,
-    travel: Travel,
+    travel: Travel?,
     traveling: LocalDate,
     onDay: (LocalDate) -> Unit,
     search: TextFieldState,
     onPassage: (LocalDate, IntRange) -> Unit,
     onDelete: (LocalDate) -> Boolean,
     onSettings: () -> Unit,
-    onBack: (() -> Unit)? = null,
-    focusSearch: Boolean = false,
-    initialCalendar: Boolean = false,
+    onBack: () -> Unit,
+    calendar: Boolean,
+    onCalendar: (Boolean) -> Unit,
 ) {
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
     val months = remember(days) { days.sortedDescending().groupBy { YearMonth.from(it) } }
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val typed = search.text.toString()
     val searching = typed.trim().length >= Shelf.MIN
     val results = rememberLazyListState()
-    val fieldFocus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    var calendar by rememberSaveable(initialCalendar) { mutableStateOf(initialCalendar) }
-    LaunchedEffect(focusSearch) {
-        if (focusSearch) {
-            calendar = false
-            fieldFocus.requestFocus()
-            withFrameNanos { }
-            keyboard?.show()
-        }
-    }
+    val month = rememberLazyListState()
+    val focus = LocalFocusManager.current
+    // The month on the calendar. It starts on the day he comes from.
+    var turned by rememberSaveable { mutableStateOf(YearMonth.from(traveling).toString()) }
     // The day that is asking whether it really should go.
     var leaving by remember { mutableStateOf<LocalDate?>(null) }
     var deletions by remember { mutableIntStateOf(0) }
@@ -121,144 +104,134 @@ fun DaysScreen(
     }
     val found = remember(shelf, typed) { shelf?.find(typed) }
     LaunchedEffect(typed) { results.scrollToItem(0) }
-    BackHandler(calendar && typed.isEmpty()) { calendar = false }
     BackHandler(typed.isNotEmpty()) { search.clearText() }
-    BackHandler(leaving != null) { leaving = null }
 
-    SecondaryScene(
-        headerEstimate = 150.dp,
-        header = { backdrop ->
-            SecondaryBar(if (calendar && !searching) "Calendário" else "Diário", backdrop, onBack) {
-                SecondaryIcon(DiariGlassGlyph.Calendar, if (calendar) "Ver lista de dias" else "Ver calendário") {
-                    search.clearText()
-                    keyboard?.hide()
-                    calendar = !calendar
-                    leaving = null
-                }
-                SecondaryIcon(DiariGlassGlyph.Settings, "Ajustes", onSettings)
-            }
-            SecondarySearch(search, backdrop, Modifier.focusRequester(fieldFocus))
+    val line = @Composable { date: LocalDate, modifier: Modifier ->
+        DayLine(
+            date, today, read, travel, date == traveling, modifier,
+            version = deletions,
+            onErase = { leaving = date },
+            onTap = { onDay(date) },
+        )
+    }
+
+    GlassScene(
+        onBack = onBack,
+        actions = { GlassButton(it, DiariGlassGlyph.Settings, "Ajustes", onSettings) },
+        bottom = {
+            GlassSearch(search, it, Modifier.weight(1f))
+            GlassButton(
+                it,
+                if (calendar) DiariGlassGlyph.List else DiariGlassGlyph.Calendar,
+                if (calendar) "Ver a lista" else "Ver o calendário",
+                onTap = { search.clearText(); focus.clearFocus(); onCalendar(!calendar) },
+            )
         },
-    ) { top ->
-        // Each list keeps its own position: clearing a query returns to the journal index.
-        if (searching) LazyColumn(
-            Modifier.fillMaxSize(),
-            results,
-            contentPadding = PaddingValues(top = top + 8.dp, bottom = bottom + 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (found == null) item(key = "buscando") {
-                Explained("Buscando…", Modifier.column())
-            }
-            if (found?.isEmpty() == true) item(key = "nada") {
-                Explained("Sem resultados", Modifier.column())
-            }
-            items(found.orEmpty(), key = { it.date.toEpochDay() }) { day ->
-                FoundDay(day, today, Modifier.column(), onDay, onPassage)
-                SecondaryRule(Modifier.column())
-            }
-        } else if (calendar) {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = top + 8.dp, bottom = bottom + 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                item {
-                    CalendarBrowser(days, today, traveling, onDay)
+    ) { room ->
+        // Each one keeps its own place: clearing the search goes back to where the days were.
+        when {
+            searching -> Days(results, room) {
+                item(key = "titulo") { SceneTitle("Busca", Modifier.column().padding(bottom = 18.dp)) }
+                if (found == null) item(key = "buscando") { Explained("Buscando…", Modifier.column()) }
+                if (found?.isEmpty() == true) item(key = "nada") { Explained("Nada com isso nos teus dias.", Modifier.column()) }
+                items(found.orEmpty(), key = { it.date.toEpochDay() }) { day ->
+                    FoundDay(day, today, Modifier.column(), onDay, onPassage)
                 }
             }
-        } else LazyColumn(
-            Modifier.fillMaxSize(),
-            list,
-            contentPadding = PaddingValues(top = top + 4.dp, bottom = bottom + 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            months.forEach { (month, monthDays) ->
-                item(key = month.toString()) {
-                    BasicText(
-                        month.atDay(1).monthSeenFrom(today).replaceFirstChar { it.uppercaseChar() },
-                        Modifier.animateItem().column().padding(top = 16.dp, bottom = 12.dp).semantics { heading() },
-                        style = rememberStyle(cuts.weekday.copy(size = 17, optical = 17), 24.sp).copy(color = colors.soft),
-                    )
+            calendar -> Days(month, room) {
+                val first = YearMonth.from(days.minOrNull() ?: today)
+                val shown = YearMonth.parse(turned).coerceIn(first, YearMonth.from(today))
+                item(key = "calendario") {
+                    CalendarMonth(shown, first, days, today, traveling, onTurn = { turned = it.toString() }, onDay)
                 }
-                monthDays.forEach { date ->
-                    item(key = date.toEpochDay()) {
-                        DayLine(
-                            date, read, travel, date == traveling, Modifier.animateItem().column(),
-                            version = deletions,
-                            leaving = date == leaving,
-                            onLeaving = { leaving = if (it) date else null },
-                            onDelete = { onDelete(date).also { gone -> if (gone) { leaving = null; deletions++ } } },
-                            onTap = { onDay(date) },
+                val written = months[shown].orEmpty()
+                if (written.isEmpty()) item(key = "nada") { Explained("Nenhum dia escrito nesse mês.", Modifier.column()) }
+                items(written, key = { it.toEpochDay() }) { line(it, Modifier.column()) }
+            }
+            else -> Days(list, room) {
+                item(key = "titulo") { SceneTitle("Diário", Modifier.column()) }
+                months.forEach { (month, monthDays) ->
+                    item(key = month.toString()) {
+                        BasicText(
+                            month.atDay(1).monthSeenFrom(today).replaceFirstChar { it.uppercaseChar() },
+                            Modifier.animateItem().column().padding(top = 26.dp, bottom = 6.dp).semantics { heading() },
+                            style = rememberStyle(cuts.month, 22.sp).copy(color = colors.soft),
                         )
-                        SecondaryRule(Modifier.column())
                     }
+                    items(monthDays, key = { it.toEpochDay() }) { line(it, Modifier.animateItem().column()) }
                 }
             }
+        }
+    }
+
+    leaving?.let { date -> EraseSheet(date, onDismiss = { leaving = null }) { onDelete(date).also { if (it) { leaving = null; deletions++ } } } }
+}
+
+@Composable
+private fun Days(state: LazyListState, room: PaddingValues, content: LazyListScope.() -> Unit) = LazyColumn(
+    Modifier.fillMaxSize(), state,
+    contentPadding = room,
+    horizontalAlignment = Alignment.CenterHorizontally,
+    content = content,
+)
+
+/** Asks before a day goes, because it does not come back. */
+@Composable
+private fun EraseSheet(date: LocalDate, onDismiss: () -> Unit, onErase: () -> Boolean) {
+    var failed by remember { mutableStateOf(false) }
+    GlassSheet("Apagar um dia", onDismiss) {
+        SheetWords(
+            "Apagar ${date.dayOfMonth} de ${date.monthName}?",
+            if (failed) "Não consegui apagar. Tenta de novo." else "O texto, as perguntas e as respostas não voltam.",
+        )
+        Choices { part ->
+            BigButton("Deixar", part(1f), Tone.Quiet, onDismiss)
+            BigButton("Apagar", part(1f), Tone.Danger) { failed = !onErase() }
         }
     }
 }
 
 private fun Modifier.column() = widthIn(max = Rhythm.column).fillMaxWidth().padding(horizontal = Rhythm.margin)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DayLine(
     date: LocalDate,
+    today: LocalDate,
     read: (LocalDate) -> Page?,
-    travel: Travel,
+    travel: Travel?,
     travels: Boolean,
     modifier: Modifier,
     version: Int,
-    leaving: Boolean,
-    onLeaving: (Boolean) -> Unit,
-    onDelete: () -> Boolean,
+    onErase: () -> Unit,
     onTap: () -> Unit,
 ) {
     val colors = DiariTheme.colors
-    val cuts = rememberCuts()
-    val beginning by produceState("", date, version) {
+    // Null until it was read, so a day never says for a moment that it is blank.
+    val beginning by produceState<String?>(null, date, version) {
         value = withContext(Dispatchers.IO) { read(date)?.text.orEmpty().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }
     }
-    Column(modifier) {
-        DateRow(
-            date,
-            Modifier.tappable(
-                label = "Abrir",
-                holdLabel = "Apagar este dia",
-                onHold = if (beginning.isEmpty()) null else ({ onLeaving(true) }),
-            ) { if (leaving) onLeaving(false) else onTap() }.heightIn(min = 64.dp).padding(vertical = 12.dp),
-            travel.number(date, travels),
-            travel.weekday(date, travels),
-        ) {
-            BasicText(
-                beginning,
-                style = rememberStyle(cuts.month, 22.sp).copy(color = colors.soft),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        AnimatedVisibility(
-            leaving,
-            enter = fadeIn(spring(stiffness = 400f)) + expandVertically(spring(dampingRatio = 0.9f, stiffness = 500f)),
-            exit = fadeOut(spring(stiffness = 1500f)) + shrinkVertically(spring(stiffness = 700f)),
-        ) {
-            var failed by remember { mutableStateOf(false) }
-            Column(Modifier.padding(start = 46.dp, bottom = 6.dp)) {
-                Explained(
-                    if (failed) "Não consegui apagar. Tenta de novo."
-                    else "Apagar dia ${date.dayOfMonth}? Não há como desfazer.",
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Act("Apagar") { failed = !onDelete() }
-                    Act("Deixar") { onLeaving(false) }
-                }
-            }
-        }
+    DateRow(
+        date,
+        modifier.tappable(
+            label = "Abrir",
+            holdLabel = "Apagar este dia",
+            onHold = onErase.takeUnless { beginning.isNullOrEmpty() },
+            onTap = onTap,
+        ).padding(vertical = 12.dp),
+        travel?.number(date, travels) ?: Modifier,
+        travel?.weekday(date, travels) ?: Modifier,
+    ) {
+        BasicText(
+            if (beginning == "" && date == today) "Ainda em branco" else beginning.orEmpty(),
+            style = rememberStyle(rememberCuts().month, 22.sp).copy(color = colors.soft),
+            minLines = 1,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-/** The number in its own column, and the weekday over whatever is said about the day. */
+/** The number in its own column, on the line of the weekday, and under the weekday whatever is said about the day. */
 @Composable
 private fun DateRow(
     date: LocalDate,
@@ -271,21 +244,13 @@ private fun DateRow(
     val colors = DiariTheme.colors
     val cuts = rememberCuts()
     Row(modifier) {
-        Box(Modifier.widthIn(min = 46.dp).alignBy(LastBaseline)) {
-            BasicText(
-                date.dayOfMonth.toString(),
-                number,
-                style = rememberStyle(cuts.listDay).copy(color = colors.text),
-            )
+        Box(Modifier.widthIn(min = 50.dp).alignBy(FirstBaseline)) {
+            BasicText(date.dayOfMonth.toString(), number, style = rememberStyle(cuts.listDay).copy(color = colors.text))
         }
-        Column(Modifier.weight(1f).alignBy(if (month == null) LastBaseline else FirstBaseline)) {
-            Column {
+        Column(Modifier.weight(1f).alignBy(FirstBaseline)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 BasicText(date.weekday, weekday, style = rememberStyle(cuts.weekday, 21.sp).copy(color = colors.text))
-                if (month != null) BasicText(
-                    month,
-                    Modifier,
-                    style = rememberStyle(cuts.month, 21.sp).copy(color = colors.soft),
-                )
+                if (month != null) BasicText(month, style = rememberStyle(cuts.month, 21.sp).copy(color = colors.soft))
             }
             below()
         }
@@ -305,7 +270,7 @@ private fun FoundDay(
     val cuts = rememberCuts()
     val style = rememberStyle(cuts.month, 22.sp).copy(color = colors.soft)
     val strong = rememberStyle(cuts.month.copy(weight = cuts.weekday.weight))
-    DateRow(day.date, modifier.padding(bottom = 16.dp), month = day.date.monthSeenFrom(today)) {
+    DateRow(day.date, modifier.padding(vertical = 12.dp), month = day.date.monthSeenFrom(today)) {
         day.passages.forEach { passage ->
             BasicText(
                 buildAnnotatedString {

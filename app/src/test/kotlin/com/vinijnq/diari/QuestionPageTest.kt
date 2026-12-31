@@ -1,7 +1,5 @@
 package com.vinijnq.diari
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -19,7 +17,6 @@ import com.vinijnq.diari.ai.FakeMind
 import com.vinijnq.diari.ai.Mind
 import com.vinijnq.diari.ai.Trouble
 import com.vinijnq.diari.page.WritingView
-import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,15 +79,6 @@ class QuestionPageTest {
         rule.waitForIdle()
     }
 
-    private fun shot(name: String) {
-        val folder = System.getenv("DIARI_SHOTS") ?: return
-        rule.waitForIdle()
-        val decor = rule.activity.window.decorView
-        val picture = rule.runOnUiThread<Bitmap> {
-            Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888).also { decor.draw(Canvas(it)) }
-        }
-        File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
 
     private fun finish() {
         rule.onRoot().performTouchInput {
@@ -112,13 +100,13 @@ class QuestionPageTest {
         type(written)
         finish()
         rule.onNodeWithContentDescription("Lendo o dia").assertExists()
-        shot("ia-lendo")
+        rule.shot("ia-lendo")
         wait.complete(Unit)
-        waitFor("tentar de novo")
-        shot("ia-sem-rede")
+        waitFor("Tentar de novo")
+        rule.shot("ia-sem-rede")
         assertTrue(app.diary.open.finished)
         app.mind = works
-        rule.onNodeWithText("tentar de novo", substring = true).performClick()
+        rule.onNodeWithText("Tentar de novo").performClick()
         rule.waitUntil(5_000) { app.questions.of(app.diary.open.date).marks.size == 2 }
         rule.waitForIdle()
         assertEquals(written, page.text.toString())
@@ -130,7 +118,7 @@ class QuestionPageTest {
         type(written)
         finish()
         waitFor("188")
-        shot("ia-cuidado")
+        rule.shot("ia-cuidado")
         assertTrue(app.questions.of(app.diary.open.date).marks.isEmpty())
     }
 
@@ -141,10 +129,10 @@ class QuestionPageTest {
         val natural = page.height
         finish()
         rule.waitUntil(5_000) { app.questions.of(app.diary.open.date).marks.size == 2 }
-        shot("ia-marcas")
+        rule.shot("ia-marcas")
 
         tap("caminho mais longo")
-        shot("ia-pergunta")
+        rule.shot("ia-pergunta")
         assertParted(true)
         rule.onNodeWithText("O que tinha", substring = true).performClick()
         rule.waitForIdle()
@@ -155,7 +143,7 @@ class QuestionPageTest {
         rule.waitForIdle()
         type("Dá pra ouvir a lagoa de lá.")
         rule.waitForIdle()
-        shot("ia-resposta")
+        rule.shot("ia-resposta")
         assertEquals("Uma rua de pedra que quase ninguém usa. Dá pra ouvir a lagoa de lá.", answers().first())
 
         rule.onNodeWithText("Mais fundo").performClick()
@@ -170,7 +158,7 @@ class QuestionPageTest {
             assertTrue(writingAnswer !== page)
             assertEquals("", writingAnswer.text.toString())
         }
-        shot("ia-mais-fundo")
+        rule.shot("ia-mais-fundo")
         type("Não contei.")
         rule.waitForIdle()
         val expected = listOf("Uma rua de pedra que quase ninguém usa. Dá pra ouvir a lagoa de lá.", "Não contei.", "")
@@ -179,7 +167,7 @@ class QuestionPageTest {
         // The question goes away and both answers stay.
         rule.onNodeWithText("E quem mais", substring = true).performClick()
         rule.waitForIdle()
-        shot("ia-guardada")
+        rule.shot("ia-guardada")
         assertParted(true)
         // Coming back to the app on a page like this once wrote on it.
         rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
@@ -190,7 +178,7 @@ class QuestionPageTest {
 
         // Words under the answers can still be touched where they are seen.
         tap("uma história")
-        shot("ia-outra")
+        rule.shot("ia-outra")
         assertTrue(views().single { it.writable } !== page)
         type("Ela sempre muda ")
         assertEquals("Ela sempre muda ", answers().last())
@@ -203,7 +191,7 @@ class QuestionPageTest {
         assertFalse(app.diary.open.finished)
         assertEquals(written, page.text.toString())
         assertEquals(natural, page.height)
-        shot("ia-escrevendo")
+        rule.shot("ia-escrevendo")
         assertEquals(3, answers().size)
     }
 
@@ -216,11 +204,11 @@ class QuestionPageTest {
         tap("caminho mais longo")
         type("Uma rua de pedra.")
         rule.waitForIdle()
-        shot("ia-refazer")
+        rule.shot("ia-refazer")
 
         rule.onNodeWithText("Refazer as perguntas").performClick()
         rule.waitForIdle()
-        shot("ia-refazer-certeza")
+        rule.shot("ia-refazer-certeza")
         rule.onNodeWithText("Deixar").performClick()
         assertEquals(listOf("Uma rua de pedra.", ""), answers())
 
@@ -229,13 +217,13 @@ class QuestionPageTest {
         app.mind = Mind { throw Trouble(Trouble.Kind.Offline) }
         rule.onNodeWithText("Refazer as perguntas").performClick()
         rule.onNodeWithText("Apagar e refazer").performClick()
-        waitFor("tentar de novo")
+        waitFor("Tentar de novo")
         assertEquals(emptyList<String>(), answers())
         assertParted(false)
 
         val asked = mutableListOf<String>()
         app.mind = Mind { ask -> asked += ask.user; works.think(ask) }
-        rule.onNodeWithText("tentar de novo", substring = true).performClick()
+        rule.onNodeWithText("Tentar de novo").performClick()
         rule.waitUntil(5_000) { answers().size == 2 }
         rule.waitForIdle()
         assertEquals(listOf("", ""), answers())

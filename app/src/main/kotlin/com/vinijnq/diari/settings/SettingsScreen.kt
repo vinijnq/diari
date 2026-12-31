@@ -8,22 +8,20 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -39,25 +37,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vinijnq.diari.ui.Chip
 import com.vinijnq.diari.ui.DiariTheme
 import com.vinijnq.diari.ui.Rhythm
 import com.vinijnq.diari.ui.SecretField
+import com.vinijnq.diari.ui.Tone
+import com.vinijnq.diari.ui.glass.DiariGlassGlyph
+import com.vinijnq.diari.ui.glass.DiariGlassIcon
+import com.vinijnq.diari.ui.glass.GlassScene
+import com.vinijnq.diari.ui.glass.SceneTitle
 import com.vinijnq.diari.ui.rememberCuts
 import com.vinijnq.diari.ui.rememberStyle
 import com.vinijnq.diari.ui.tappable
-import com.vinijnq.diari.ui.glass.DiariGlassIcon
-import com.vinijnq.diari.ui.glass.DiariGlassGlyph
 import kotlinx.coroutines.launch
 
-/** A page like the others, with the few things there are to choose. [more] goes under the part about the AI. */
+/** The few things there are to choose, each kind on its own sheet of paper. [more] goes under the part about the AI. */
 @Composable
 fun SettingsScreen(
     settings: Settings,
@@ -66,28 +66,39 @@ fun SettingsScreen(
     more: @Composable () -> Unit = {},
 ) {
     LaunchedEffect(settings) { settings.checkAgain() }
-    SecondaryScene(
-        headerEstimate = 88.dp, sampleBody = false,
-        header = { SecondaryBar("Ajustes", it, onBack) },
-    ) { top ->
+    // A key is typed here, so the glass of this screen does not look at it.
+    GlassScene(onBack, sampled = false) { room ->
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(room),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
-                Modifier.widthIn(max = Rhythm.column).fillMaxWidth().padding(horizontal = Rhythm.margin, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.widthIn(max = Rhythm.column).fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                ModelChoice(settings, onModels)
-                SecondaryRule()
-                KeyChoice(settings)
-                SecondaryRule()
+                SceneTitle("Ajustes", Modifier.padding(start = Rhythm.margin - 16.dp, bottom = 6.dp))
+                Paper {
+                    ModelChoice(settings, onModels)
+                    KeyChoice(settings)
+                }
+                Explained(
+                    "Ao terminar o dia ou pedir Mais fundo, o texto vai pro modelo pelo OpenRouter, e podem ir " +
+                        "dias anteriores inteiros. Sem chave, nada sai do celular.",
+                    Modifier.padding(horizontal = Rhythm.margin - 16.dp).padding(bottom = 14.dp),
+                )
                 more()
             }
-            Spacer(Modifier.height(48.dp).navigationBarsPadding())
         }
     }
 }
+
+/** What belongs together, on a sheet of paper lying on the page. */
+@Composable
+fun Paper(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
+    modifier.fillMaxWidth().background(DiariTheme.colors.surface, RoundedCornerShape(26.dp))
+        .padding(horizontal = 18.dp, vertical = 8.dp),
+    content = content,
+)
 
 /** The name of a choice, what is chosen, and what it means. */
 @Composable
@@ -97,37 +108,21 @@ fun Label(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun Explained(text: String, modifier: Modifier = Modifier) {
-    BasicText(text, modifier, style = rememberStyle(rememberCuts().month, 21.sp).copy(color = DiariTheme.colors.soft))
+    BasicText(text, modifier, style = rememberStyle(rememberCuts().month, 22.sp).copy(color = DiariTheme.colors.soft))
 }
 
 @Composable
 private fun ModelChoice(settings: Settings, onModels: () -> Unit) {
-    val colors = DiariTheme.colors
-    val value = rememberStyle(rememberCuts().body, 24.sp).copy(color = colors.soft)
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().tappable("Escolher o modelo", onModels).heightIn(min = 56.dp),
-        contentAlignment = Alignment.CenterStart,
+    Row(
+        Modifier.fillMaxWidth().tappable("Escolher o modelo", onModels).heightIn(min = 64.dp).padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val stacked = LocalDensity.current.fontScale > 1.3f || maxWidth < 260.dp
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (stacked) {
-                Column(Modifier.weight(1f)) {
-                    Label("Modelo")
-                    BasicText(settings.modelName ?: "Escolher", style = value)
-                }
-            } else {
-                Label("Modelo", Modifier.weight(0.4f))
-                BasicText(
-                    settings.modelName ?: "Escolher", Modifier.weight(0.6f),
-                    style = value.copy(textAlign = TextAlign.End),
-                )
-            }
-            DiariGlassIcon(DiariGlassGlyph.ChevronRight, Modifier.size(20.dp), color = colors.text)
+        Column(Modifier.weight(1f)) {
+            Label("Modelo")
+            Explained(settings.modelName ?: "Escolher")
         }
+        DiariGlassIcon(DiariGlassGlyph.ChevronRight, Modifier.size(20.dp), color = DiariTheme.colors.soft)
     }
 }
 
@@ -139,7 +134,8 @@ private fun KeyChoice(settings: Settings) {
     // Not saved with the state of the app: a key half typed is written nowhere.
     val field = remember { TextFieldState() }
     val place = remember { FocusRequester() }
-    val value = rememberStyle(rememberCuts().body, 25.sp)
+    val colors = DiariTheme.colors
+    val value = rememberStyle(rememberCuts().listLine, 25.sp)
     var changing by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     // What went wrong with a key that was not kept.
@@ -164,7 +160,7 @@ private fun KeyChoice(settings: Settings) {
         }
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)) {
         Label("Chave do OpenRouter")
         AnimatedContent(
             targetState = typing,
@@ -175,17 +171,13 @@ private fun KeyChoice(settings: Settings) {
                 if (open) {
                     SecretField(
                         field, "Cola a chave aqui", value, ::save,
-                        Modifier.fillMaxWidth()
-                            .background(DiariTheme.colors.selection, RoundedCornerShape(16.dp))
-                            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp).focusRequester(place),
+                        Modifier.padding(top = 10.dp, bottom = 6.dp).fillMaxWidth()
+                            .background(colors.background, RoundedCornerShape(16.dp))
+                            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 13.dp).focusRequester(place),
                     )
                     if (changing) LaunchedEffect(Unit) { place.requestFocus() }
                 } else {
-                    BasicText(
-                        settings.keyHint.orEmpty(),
-                        Modifier,
-                        style = value.copy(color = DiariTheme.colors.text),
-                    )
+                    Explained(settings.keyHint.orEmpty())
                 }
             }
         }
@@ -198,29 +190,21 @@ private fun KeyChoice(settings: Settings) {
         Fading(status) { Explained(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
 
         val acts = buildList {
-            if (typing && field.text.isNotBlank() && !asking) add("Guardar" to ::save)
-            if (changing && !asking) add("Deixar a que tava" to { field.clearText(); focus.clearFocus(); refused = null; changing = false })
+            if (typing && field.text.isNotBlank() && !asking) add(Triple("Guardar", Tone.Ink, ::save))
+            if (changing && !asking) add(
+                Triple("Deixar a que tava", Tone.Quiet) { field.clearText(); focus.clearFocus(); refused = null; changing = false },
+            )
             if (!typing) {
-                add("Trocar" to { changing = true })
-                add("Remover" to { settings.removeKey() })
+                add(Triple("Trocar", Tone.Quiet) { changing = true })
+                add(Triple("Remover", Tone.Quiet) { settings.removeKey() })
             }
         }
         Fading(acts.ifEmpty { null }, key = { it.map { act -> act.first } }) { shown ->
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                shown.forEach { (name, act) -> Act(name) { act() } }
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                shown.forEach { (name, tone, act) -> Chip(name, tone = tone) { act() } }
             }
         }
-        BasicText(
-            "Chave protegida no celular. Ao terminar o dia ou pedir Mais fundo, o texto, inclusive dias anteriores inteiros, pode ir ao modelo pelo OpenRouter. Sem chave, fica local.",
-            style = rememberStyle(rememberCuts().hint, 20.sp).copy(color = DiariTheme.colors.soft),
-        )
     }
-}
-
-/** Something to do, written out. The touch reaches further than the word. */
-@Composable
-fun Act(name: String, modifier: Modifier = Modifier, onTap: () -> Unit) {
-    Label(name, modifier.tappable(name, onTap).heightIn(min = 48.dp).padding(vertical = 12.dp))
 }
 
 /** Shows [value] while there is one, and makes and closes room for it softly. */

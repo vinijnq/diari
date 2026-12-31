@@ -6,10 +6,13 @@ import android.content.Context
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -19,13 +22,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vinijnq.diari.ui.DiariColors
 import com.vinijnq.diari.ui.DiariTheme
@@ -36,6 +39,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import dev.chrisbanes.haze.glass.GlassOptics
 import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.GlassTransformPivot
+import dev.chrisbanes.haze.glass.GlassTransformTarget
 import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.RefractionProfile
 import dev.chrisbanes.haze.glass.hazeGlass
@@ -43,7 +48,7 @@ import dev.chrisbanes.haze.hazeSource
 
 internal enum class GlassRenderer { Opaque, Frosted, Refractive }
 
-/** Android 12 has GPU blur; the AGSL refraction renderer requires Android 13 or newer. */
+/** Android 12 has GPU blur; the shader that bends light needs Android 13 or newer. */
 internal fun glassRenderer(
     sdk: Int,
     enabled: Boolean,
@@ -55,21 +60,14 @@ internal fun glassRenderer(
     else -> GlassRenderer.Refractive
 }
 
-/**
- * An in-memory source scope, never a screenshot or persistent object. Create it inside the
- * unlocked scene that owns the content (not the activity, app, or a persistent ViewModel).
- */
+/** What the glass of one scene looks through to. Lives in memory, and only while that scene is on the screen. */
 @Stable
 class DiariGlassBackdrop internal constructor(
     internal val state: HazeState,
     internal val renderer: GlassRenderer,
 )
 
-/**
- * Create this for one unlocked screen/transition scene only. Change the composition key when
- * switching a private source. Losing the scene releases its graphics nodes. Disabling effects
- * creates a new, inert source scope instead of retaining an old layer.
- */
+/** One for each unlocked scene. When the scene goes, what it had captured goes with it. */
 @Composable
 fun rememberDiariGlassBackdrop(enabled: Boolean = true): DiariGlassBackdrop {
     val context = LocalContext.current
@@ -78,8 +76,6 @@ fun rememberDiariGlassBackdrop(enabled: Boolean = true): DiariGlassBackdrop {
     }
     val contrast = if (Build.VERSION.SDK_INT >= 34) rememberContrast(context) else false
     val textContrast = if (Build.VERSION.SDK_INT >= 36) rememberTextContrast(context) else false
-    // Do not cache View.isHardwareAccelerated here: a view may not yet be attached.
-    // Haze checks the actual Canvas and shader support at draw time, with a software fallback.
     val renderer = glassRenderer(Build.VERSION.SDK_INT, enabled, lowRam, contrast || textContrast)
     return remember(renderer) { DiariGlassBackdrop(HazeState(), renderer) }
 }
@@ -88,7 +84,6 @@ fun rememberDiariGlassBackdrop(enabled: Boolean = true): DiariGlassBackdrop {
 @Composable
 private fun rememberContrast(context: Context): Boolean {
     val manager = remember(context) { context.getSystemService(UiModeManager::class.java) }
-    // Medium/high system contrast is a request for a more legible, solid surface.
     var high by remember(manager) { mutableStateOf((manager?.contrast ?: 0f) >= 0.5f) }
     DisposableEffect(context, manager) {
         val listener = UiModeManager.ContrastChangeListener { high = it >= 0.5f }
@@ -113,166 +108,109 @@ private fun rememberTextContrast(context: Context): Boolean {
     return high
 }
 
-/**
- * Mark the content that scrolls beneath glass. The glass-bearing controls must be siblings of
- * this source, never its descendants: capturing ourselves is both slow and incorrect.
- */
+/** Marks what passes behind the glass. The glass itself has to be a sibling drawn after this, never a child of it. */
 @Stable
 fun Modifier.diariGlassSource(backdrop: DiariGlassBackdrop): Modifier =
     if (backdrop.renderer == GlassRenderer.Opaque) this else hazeSource(backdrop.state)
 
 /**
- * Actual source-backed Liquid Glass, not alpha plus blur: Haze samples a GPU-recorded backdrop
- * and bends its coordinates at the continuous rounded edge. Labels remain separate and sharp.
+ * The two thicknesses there are. A control is thin and lets the page glow through it. A panel holds words of its own,
+ * so what is behind it is only light.
+ */
+internal enum class Pane(val tint: Float, val frostedTint: Float, val blur: Dp, val bend: Dp, val edge: Dp, val lift: Dp) {
+    Control(tint = 0.56f, frostedTint = 0.74f, blur = 9.dp, bend = 36.dp, edge = 16.dp, lift = 12.dp),
+    Panel(tint = 0.74f, frostedTint = 0.88f, blur = 22.dp, bend = 48.dp, edge = 24.dp, lift = 24.dp),
+}
+
+/**
+ * A pane of glass over [backdrop]. The page behind is blurred until it is light and not letters, and only the rim
+ * bends it, so what stands on the glass is always easy to read.
  *
- * Use null when the content must not be sampled (lock, secrets, a separate dialog, or an
- * unavailable source), and enabled=false for reduced effects. That paints a solid surface.
- * Share the same InteractionSource as clickable when a control should elastically react to touch.
+ * With a null [backdrop], or where the phone cannot or should not sample, it is the same pane in a solid color.
  */
 @Composable
-fun Modifier.diariGlass(
+internal fun Modifier.diariGlass(
     backdrop: DiariGlassBackdrop?,
     shape: RoundedCornerShape = CircleShape,
-    enabled: Boolean = true,
+    pane: Pane = Pane.Control,
     interactionSource: InteractionSource? = null,
 ): Modifier {
     val colors = DiariTheme.colors
     val outline = remember(shape) {
-        ContinuousRoundedCornerShape(
-            topStart = shape.topStart,
-            topEnd = shape.topEnd,
-            bottomEnd = shape.bottomEnd,
-            bottomStart = shape.bottomStart,
-        )
+        ContinuousRoundedCornerShape(shape.topStart, shape.topEnd, shape.bottomEnd, shape.bottomStart)
     }
-
-    // Elevation is a restrained contact shadow, not a background fill; on the full path the
-    // source is still sampled by Haze, with no opaque layer sitting on top of the lens.
-    val raised = shadow(
-        elevation = 5.dp,
+    val lifted = shadow(
+        elevation = pane.lift,
         shape = outline,
         clip = false,
-        ambientColor = Color.Black.copy(alpha = if (colors.dark) 0.28f else 0.14f),
-        spotColor = Color.Black.copy(alpha = if (colors.dark) 0.36f else 0.23f),
+        ambientColor = Color.Black.copy(alpha = if (colors.dark) 0.5f else 0.22f),
+        spotColor = Color.Black.copy(alpha = if (colors.dark) 0.6f else 0.26f),
     )
-    if (!enabled || backdrop == null || backdrop.renderer == GlassRenderer.Opaque) {
-        // A private, disabled or incapable scene is really opaque, but still has the same tactile
-        // continuous silhouette as the optical controls. No background image is used or retained.
-        val brushes = remember(colors) { solidGlassBrushes(colors) }
-        return raised.background(brushes.body, outline)
-            .border(0.9.dp, brushes.edge, outline)
+    if (backdrop == null || backdrop.renderer == GlassRenderer.Opaque) {
+        val touches = interactionSource ?: remember { MutableInteractionSource() }
+        val pressed by touches.collectIsPressedAsState()
+        val scale by animateFloatAsState(if (pressed) PRESSED else 1f, spring(0.7f, 500f), label = "press")
+        return graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(lifted)
+            .background(colors.glass, outline)
+            .border(0.7.dp, rim(colors), outline)
     }
 
-    val renderer = backdrop.renderer
-    val refractive = renderer == GlassRenderer.Refractive
-    val style = remember(colors, outline, renderer) {
-        GlassStyle.regular.then {
-            shape(outline)
-            backgroundColor(colors.background)
-            // A genuine unsupported/software render must not reveal raw text behind the controls.
-            // Haze does not apply this opaque scrim when it can process live captured blur.
-            fallbackColor(colors.glassSurface)
-            tint(colors.glassSurface.copy(alpha = glassTintAlpha(colors.dark, renderer)))
-            if (refractive) {
-                // Thin, clear lens: stronger coordinate displacement and a second, sharp
-                // refraction-detail pass at the meniscus instead of burying it in a heavy blur.
-                optics(
-                    GlassOptics.clear.copy(
-                        depth = OpticalSizeValue.Fixed(0.56f),
-                        blurRadius = OpticalSizeValue.Fixed(2.8.dp),
-                        refractionStrength = 0.94f,
-                        refractionDisplacement = 50.dp,
-                        refractionProfile = RefractionProfile.Edge(20.dp),
-                        refractionHeightFraction = 0.30f,
-                        refractionFoldStrength = 0.22f,
-                        refractionDetailIntensity = glassSharpDetailIntensity(),
-                    ),
-                )
-                // Apply a bounded tone response before a very thin ink-colored tint. Haze's
-                // graded shader keeps foreground ink legible with much more visible source detail.
-                whitePoint(glassWhitePoint(colors.dark))
-                contrast(glassToneContrast(colors.dark))
-                chromaMultiplier(1f)
-                chromaticAberrationStrength(0.06f)
-                ambientResponse(glassAmbientResponse())
-            } else {
-                // Android 12 has real hardware blur but no RuntimeShader. This path is
-                // intentionally frosted rather than trying to simulate distortion on the CPU.
-                optics(
-                    GlassOptics.regular.copy(
-                        blurRadius = OpticalSizeValue.Fixed(12.dp),
-                        depth = OpticalSizeValue.Fixed(0.92f),
-                        refractionDetailIntensity = 0f,
-                    ),
-                )
-            }
-            lightPosition(Alignment.TopStart)
-            specularIntensity(if (colors.dark) 0.91f else 0.84f)
-            specularExponent(16f)
-            fresnelExponent(2f)
-            edgeSoftness(0.65.dp)
-            edgeShadow(Color.Black.copy(alpha = if (colors.dark) 0.33f else 0.22f))
-            // A crisp directional reflection, darker outer edge and soft falloff make the
-            // curved surface visible even over completely blank, uniform paper.
-            rimHighlight(if (colors.dark) 0.82f else 0.98f, 1.35.dp, 0.24f)
-            edgeOutline(
-                if (colors.dark) Color(0xFFEAD5B4).copy(alpha = 0.20f)
-                else Color(0xFF674F37).copy(alpha = 0.25f),
-                0.65.dp,
-                topAndBottomStrength = 0.52f,
-            )
-            if (refractive) {
-                pressed {
-                    animate(
-                        toSpec = spring(dampingRatio = 0.79f, stiffness = 440f),
-                        fromSpec = spring(dampingRatio = 0.86f, stiffness = 290f),
-                    ) {
-                        scale(1.045f)
-                        lightingIntensity(0.98f)
-                        refractionMultiplier(1.16f)
-                    }
-                }
-            }
-        }
-    }
-
-    return raised.hazeGlass(
-        // The default Haze retention keeps a previous source alive. This is an intimate diary:
-        // clear that frame as soon as the owning source disappears.
+    val refractive = backdrop.renderer == GlassRenderer.Refractive
+    val style = remember(colors, outline, pane, refractive) { material(colors, outline, pane, refractive) }
+    return lifted.hazeGlass(
+        // A page of a diary is never kept once it is gone.
         input = HazeInput.Sources(state = backdrop.state, retention = HazeSourceRetention.ClearWhenUnavailable),
         style = style,
-        // One compact floating dock can afford sharper sampling; Haze still enforces the
-        // retained-layer budget and falls back on unsupported, software or overloaded canvases.
-        performanceMode = if (refractive) HazePerformanceMode.Fixed(0.75f) else HazePerformanceMode.Performance,
+        performanceMode = if (refractive) HazePerformanceMode.Balanced else HazePerformanceMode.Performance,
         interactionSource = interactionSource,
+        interactionTransformTarget = GlassTransformTarget.MaterialAndContent,
+        interactionTransformPivot = GlassTransformPivot.Center,
     )
 }
 
-private data class SolidGlassBrushes(val body: Brush, val edge: Brush)
+private const val PRESSED = 1.06f
 
-private fun solidGlassBrushes(colors: DiariColors): SolidGlassBrushes {
-    val base = colors.glassSurface
-    val upper = lerp(base, Color.White, if (colors.dark) 0.11f else 0.44f)
-    val lower = lerp(base, Color.Black, if (colors.dark) 0.12f else 0.046f)
-    return SolidGlassBrushes(
-        body = Brush.verticalGradient(0f to upper, 0.26f to base, 0.76f to base, 1f to lower),
-        edge = Brush.linearGradient(
-            0f to Color.White.copy(alpha = if (colors.dark) 0.30f else 0.87f),
-            0.48f to colors.glassOutline,
-            1f to colors.glassOutline.copy(alpha = if (colors.dark) 0.85f else 0.95f),
+private fun material(
+    colors: DiariColors,
+    outline: ContinuousRoundedCornerShape,
+    pane: Pane,
+    refractive: Boolean,
+): GlassStyle = GlassStyle.regular.then {
+    shape(outline)
+    backgroundColor(colors.background)
+    fallbackColor(colors.glass)
+    tint(colors.glass.copy(alpha = if (refractive) pane.tint else pane.frostedTint))
+    optics(
+        GlassOptics.regular.copy(
+            // Full depth: a sharp copy of the letters under the icons is what makes glass unreadable.
+            depth = OpticalSizeValue.Fixed(1f),
+            blurRadius = OpticalSizeValue.Fixed(pane.blur),
+            refractionDisplacement = pane.bend,
+            refractionProfile = RefractionProfile.Edge(pane.edge),
+            refractionDetailIntensity = 0f,
         ),
     )
+    // The page keeps its own tones. Only the tint makes the pane lighter than the paper.
+    whitePoint(0f)
+    contrast(0f)
+    chromaMultiplier(1.2f)
+    chromaticAberrationStrength(0.04f)
+    ambientResponse(0.08f)
+    specularIntensity(if (colors.dark) 0.35f else 0.5f)
+    edgeShadow(Color.Black.copy(alpha = if (colors.dark) 0.2f else 0.05f))
+    edgeOutline(Color.Black.copy(alpha = if (colors.dark) 0.5f else 0.16f), 0.7.dp, topAndBottomStrength = 0.5f)
+    rimHighlight(if (colors.dark) 0.4f else 0.7f, 1.dp, 0.3f)
+    pressed {
+        animate(toSpec = spring(0.7f, 500f), fromSpec = spring(0.6f, 320f)) {
+            scale(PRESSED)
+            lightingIntensity(0.8f)
+            refractionMultiplier(1.2f)
+        }
+    }
 }
 
-/** The full shader uses tone grading first; fallback blur needs a stronger tint by itself. */
-internal fun glassTintAlpha(dark: Boolean, renderer: GlassRenderer = GlassRenderer.Refractive): Float =
-    when (renderer) {
-        GlassRenderer.Refractive -> if (dark) 0.24f else 0.22f
-        GlassRenderer.Frosted, GlassRenderer.Opaque -> if (dark) 0.72f else 0.62f
-    }
-
-internal fun glassWhitePoint(dark: Boolean): Float = if (dark) -0.75f else 0.54f
-internal fun glassToneContrast(dark: Boolean): Float = if (dark) -0.04f else -0.08f
-internal fun glassAmbientResponse(): Float = 0.24f
-
-internal fun glassSharpDetailIntensity(): Float = 0.58f
+private fun rim(colors: DiariColors): Brush = Brush.verticalGradient(
+    if (colors.dark) listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.08f))
+    else listOf(Color.Black.copy(alpha = 0.07f), Color.Black.copy(alpha = 0.14f)),
+)

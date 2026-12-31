@@ -17,12 +17,9 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.vinijnq.diari.ui.DiariTheme
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 enum class DiariGlassGlyph {
-    Back, Search, Settings, Close, Microphone, Check, ChevronLeft, ChevronRight, More, Calendar, Plus, Stop,
+    Back, Search, Settings, Close, Microphone, Check, ChevronLeft, ChevronRight, Calendar, List, Lock, Redo, Stop,
 }
 
 /**
@@ -33,9 +30,9 @@ enum class DiariGlassGlyph {
 fun DiariGlassIcon(
     glyph: DiariGlassGlyph,
     modifier: Modifier = Modifier,
-    color: Color = DiariTheme.colors.glassContent,
+    color: Color = DiariTheme.colors.text,
 ) {
-    Canvas(modifier.size(22.dp)) {
+    Canvas(modifier.size(24.dp)) {
         val factor = size.minDimension / 24f
         withTransform({
             translate((size.width - 24f * factor) / 2f, (size.height - 24f * factor) / 2f)
@@ -71,18 +68,14 @@ private fun DrawScope.drawGlyph(glyph: DiariGlassGlyph, color: Color, direction:
             drawCircle(color, radius = 5.9f, center = Offset(10.5f, 10.5f), style = ink)
             line(14.9f, 14.9f, 19.7f, 19.7f)
         }
+        // Two sliders: a gear this small only looks like a flower.
         DiariGlassGlyph.Settings -> {
-            val gear = Path()
-            for (i in 0 until 64) {
-                val angle = (i * 2.0 * PI / 64.0 - PI / 2).toFloat()
-                val r = if (i % 8 in 2..5) 9.6f else 8f
-                val x = 12f + cos(angle) * r
-                val y = 12f + sin(angle) * r
-                if (i == 0) gear.moveTo(x, y) else gear.lineTo(x, y)
-            }
-            gear.close()
-            drawPath(gear, color, style = ink)
-            drawCircle(color, radius = 3.2f, center = Offset(12f, 12f), style = ink)
+            line(4f, 8f, 11.6f, 8f)
+            line(18f, 8f, 20f, 8f)
+            drawCircle(color, radius = 2.9f, center = Offset(14.8f, 8f), style = ink)
+            line(4f, 16f, 6f, 16f)
+            line(12.4f, 16f, 20f, 16f)
+            drawCircle(color, radius = 2.9f, center = Offset(9.2f, 16f), style = ink)
         }
         DiariGlassGlyph.Close -> {
             line(6.5f, 6.5f, 17.5f, 17.5f)
@@ -108,9 +101,6 @@ private fun DrawScope.drawGlyph(glyph: DiariGlassGlyph, color: Color, direction:
         DiariGlassGlyph.Check -> path(5.5f, 12.7f, 9.9f, 17f, 18.5f, 7.3f)
         DiariGlassGlyph.ChevronLeft -> path(14.8f, 5.8f, 8.6f, 12f, 14.8f, 18.2f)
         DiariGlassGlyph.ChevronRight -> path(9.2f, 5.8f, 15.4f, 12f, 9.2f, 18.2f)
-        DiariGlassGlyph.More -> {
-            for (x in listOf(6.5f, 12f, 17.5f)) drawCircle(color, radius = 1.25f, center = Offset(x, 12f))
-        }
         DiariGlassGlyph.Calendar -> {
             drawRoundRect(
                 color, topLeft = Offset(4.2f, 5.5f), size = Size(15.6f, 14.6f),
@@ -119,12 +109,32 @@ private fun DrawScope.drawGlyph(glyph: DiariGlassGlyph, color: Color, direction:
             line(8.3f, 3.8f, 8.3f, 7.1f)
             line(15.7f, 3.8f, 15.7f, 7.1f)
             line(4.5f, 9.3f, 19.5f, 9.3f)
-            drawCircle(color, 1.0f, Offset(9f, 14.4f))
-            drawCircle(color, 1.0f, Offset(15f, 14.4f))
+            drawCircle(color, 1.1f, Offset(12f, 14.7f))
         }
-        DiariGlassGlyph.Plus -> {
-            line(5.6f, 12f, 18.4f, 12f)
-            line(12f, 5.6f, 12f, 18.4f)
+        DiariGlassGlyph.List -> for (y in listOf(6.6f, 12f, 17.4f)) {
+            drawCircle(color, 1.1f, Offset(5.2f, y))
+            line(9.2f, y, 19.6f, y)
+        }
+        DiariGlassGlyph.Lock -> {
+            drawRoundRect(
+                color, topLeft = Offset(5.6f, 10.6f), size = Size(12.8f, 9.2f),
+                cornerRadius = CornerRadius(2.6f), style = ink,
+            )
+            drawPath(
+                Path().apply {
+                    moveTo(8.4f, 10.6f)
+                    lineTo(8.4f, 8f)
+                    cubicTo(8.4f, 3.2f, 15.6f, 3.2f, 15.6f, 8f)
+                    lineTo(15.6f, 10.6f)
+                }, color, style = ink,
+            )
+        }
+        DiariGlassGlyph.Redo -> {
+            drawArc(
+                color, startAngle = -20f, sweepAngle = -290f, useCenter = false,
+                topLeft = Offset(5.2f, 5.2f), size = Size(13.6f, 13.6f), style = ink,
+            )
+            path(19.2f, 5.4f, 18.5f, 9.9f, 14f, 9.3f)
         }
         DiariGlassGlyph.Stop -> drawRoundRect(
             color, topLeft = Offset(6.2f, 6.2f), size = Size(11.6f, 11.6f),

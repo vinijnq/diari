@@ -61,6 +61,8 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            // Pictures of the screen are drawn by the hardware pipeline, which is the only one that runs the glass shader.
+            all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware") }
         }
     }
 }
