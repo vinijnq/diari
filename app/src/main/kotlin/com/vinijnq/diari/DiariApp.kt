@@ -16,6 +16,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import com.vinijnq.diari.diary.Diary
 import com.vinijnq.diari.page.DayHeader
 import com.vinijnq.diari.page.OpenDayPage
 import com.vinijnq.diari.page.PastDayPage
+import com.vinijnq.diari.page.PageActions
 import com.vinijnq.diari.page.WritingState
 import com.vinijnq.diari.page.openPauseAfter
 import com.vinijnq.diari.settings.ModelsScreen
@@ -78,6 +80,8 @@ internal fun DiariApp(
     // The day whose number travels between its page and the list.
     var traveling by remember { mutableStateOf(today) }
     val search = rememberTextFieldState()
+    var focusSearch by rememberSaveable { mutableStateOf(false) }
+    var openCalendar by rememberSaveable { mutableStateOf(false) }
     // The day opened from the search, and where in it the words are.
     var found by remember { mutableStateOf<Pair<LocalDate, IntRange>?>(null) }
     // Where the way back from the settings leads.
@@ -130,32 +134,46 @@ internal fun DiariApp(
             when (shown) {
                 Place.Pages -> HorizontalPager(pager, key = { days[it].toEpochDay() }) { index ->
                     val date = days[index]
+                    fun openDays(find: Boolean, calendar: Boolean = false) {
+                        traveling = date
+                        writing.rest()
+                        found = null
+                        focusSearch = find
+                        openCalendar = calendar
+                        if (!find) search.clearText()
+                        place = Place.Days
+                    }
+                    val actions = PageActions(
+                        date = date,
+                        onDays = { openDays(false) },
+                        onCalendar = { openDays(false, calendar = true) },
+                        onSearch = { openDays(true) },
+                        onSettings = openSettings,
+                        onToday = if (date == today) null else ({ found = null; openDay(today) }),
+                        onDictate = if (date == today && canDictate) {
+                            { writing.rest(); dictating = date }
+                        } else null,
+                        glassEnabled = place == Place.Pages && pager.settledPage == index,
+                    )
                     val header = @androidx.compose.runtime.Composable {
                         DayHeader(
                             date = date,
                             today = today,
-                            onOpenDays = {
-                                traveling = date
-                                writing.rest()
-                                found = null
-                                place = Place.Days
-                            },
+                            onOpenDays = actions.onDays,
                             numberModifier = travel.number(date, date == traveling),
                             weekdayModifier = travel.weekday(date, date == traveling),
-                            onDictate = if (date == today && canDictate) {
-                                { writing.rest(); dictating = date }
-                            } else null,
+                            inChrome = true,
                         )
                     }
                     if (date == today) {
                         OpenDayPage(
                             diary, questions, writing, rememberScrollState(), openSettings, header,
-                            found?.takeIf { it.first == date }?.second,
+                            found?.takeIf { it.first == date }?.second, actions = actions,
                         )
                     } else {
                         val page = remember(date) { diary.read(date) }
                         if (page != null) {
-                            PastDayPage(page, questions, rememberScrollState(), header, found?.takeIf { it.first == date }?.second)
+                            PastDayPage(page, questions, rememberScrollState(), header, found?.takeIf { it.first == date }?.second, actions = actions)
                         }
                     }
                 }
@@ -184,11 +202,19 @@ internal fun DiariApp(
                         }
                     },
                     onSettings = openSettings,
+                    onBack = { place = Place.Pages },
+                    focusSearch = focusSearch,
+                    initialCalendar = openCalendar,
                 )
 
-                Place.Settings -> SettingsScreen(settings, onModels = { place = Place.Models }, more = moreSettings)
+                Place.Settings -> SettingsScreen(
+                    settings, onModels = { place = Place.Models }, more = moreSettings,
+                    onBack = { place = beforeSettings },
+                )
 
-                Place.Models -> ModelsScreen(settings, onChosen = { place = Place.Settings })
+                Place.Models -> ModelsScreen(
+                    settings, onChosen = { place = Place.Settings }, onBack = { place = Place.Settings },
+                )
             }
         }
     }

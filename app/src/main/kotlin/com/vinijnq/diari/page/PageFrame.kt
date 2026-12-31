@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemGestures
@@ -33,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinijnq.diari.ui.DiariTheme
+import com.vinijnq.diari.ui.glass.diariGlassSource
+import com.vinijnq.diari.ui.glass.rememberDiariGlassBackdrop
 import com.vinijnq.diari.ui.Rhythm
 import com.vinijnq.diari.ui.rememberCuts
 import com.vinijnq.diari.ui.rememberStyle
@@ -89,6 +91,7 @@ fun PageFrame(
     scroll: ScrollState,
     header: @Composable () -> Unit,
     below: @Composable () -> Unit = {},
+    actions: PageActions? = null,
     content: @Composable (pulled: () -> Float) -> Unit,
 ) {
     val colors = DiariTheme.colors
@@ -98,14 +101,28 @@ fun PageFrame(
     val statusBar = WindowInsets.statusBars.getTop(density)
     val gestureZone = WindowInsets.systemGestures.getBottom(density)
     val ime = WindowInsets.ime.getBottom(density)
+    val statusGap = with(density) { statusBar.toDp() }
+    val navigationGap = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    val hasChrome = actions != null
+    val topSpace = if (hasChrome) statusGap + PageGlassTopGap + PageGlassTop else 0.dp
+    val bottomSpace = if (hasChrome) PageGlassBottom + PageGlassBottomGap + 10.dp else 0.dp
+    val backdrop = rememberDiariGlassBackdrop(enabled = actions?.glassEnabled == true)
 
-    val follow = remember(density) {
-        with(density) { Follow(scroll, scope, above = 96.dp.toPx(), below = 64.dp.toPx()) }
+    // Reserve real room for the floating controls, including while the keyboard animates.
+    val follow = remember(density, hasChrome) {
+        with(density) {
+            Follow(
+                scroll,
+                scope,
+                above = maxOf(96.dp, topSpace + 12.dp).toPx(),
+                below = maxOf(64.dp, bottomSpace + navigationGap + 8.dp).toPx(),
+            )
+        }
     }
     val currentEnd by rememberUpdatedState(end)
     val currentFinish by rememberUpdatedState(onFinish)
     val currentZone by rememberUpdatedState(if (ime > 0) 0 else gestureZone)
-    val pull = remember(density) {
+    val pull = remember(density, follow) {
         with(density) {
             val tail = TAIL.toPx()
             PullState(
@@ -132,44 +149,70 @@ fun PageFrame(
                 }
             },
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .imePadding()
-                .onSizeChanged { follow.windowChanged(it.height) }
-                .pointerInput(pull) { with(pull) { watchTouches() } }
-                .nestedScroll(pull),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
+        Box(Modifier.fillMaxSize().imePadding()) {
+            // Only the paper is the backdrop. The glass bars below are siblings, never captured
+            // into themselves or duplicated in the accessibility tree.
+            Box(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(scroll, overscrollEffect = null)
-                    .onPlaced { follow.content = it }
-                    .pointerInput(Unit) { detectTapGestures { onTapBelow() } }
-                    .graphicsLayer { translationY = -pull.page },
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .then(if (hasChrome) Modifier.diariGlassSource(backdrop) else Modifier)
+                    .background(colors.background)
+                    .onSizeChanged { follow.windowChanged(it.height) }
+                    .pointerInput(pull) { with(pull) { watchTouches() } }
+                    .nestedScroll(pull),
+                contentAlignment = Alignment.TopCenter,
             ) {
                 Column(
                     Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scroll, overscrollEffect = null)
+                        .onPlaced { follow.content = it }
+                        .pointerInput(Unit) { detectTapGestures { onTapBelow() } }
+                        .graphicsLayer { translationY = -pull.page },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(topSpace))
+                    Column(
+                        Modifier
+                            .widthIn(max = Rhythm.column)
+                            .fillMaxWidth()
+                            // The lines close up a hair under the pull, like paper that gives before it moves.
+                            .graphicsLayer {
+                                scaleY = 1f - 0.014f * pull.drawn
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                            },
+                    ) {
+                        header()
+                        CompositionLocalProvider(LocalFollow provides follow) {
+                            content { pull.drawn }
+                        }
+                    }
+                    EndLine(end, { pull.drawn }, Modifier.widthIn(max = Rhythm.column).fillMaxWidth(), below)
+                    Spacer(Modifier.height((if (ime > 0) 0.dp else navigationGap) + bottomSpace))
+                }
+                // Keep the platform's status icons readable as pages slide behind them.
+                Box(Modifier.align(Alignment.TopCenter)) { Fade(statusGap + 6.dp, colors.background) }
+            }
+            if (actions != null) {
+                PageTopBar(
+                    backdrop, actions,
+                    Modifier.align(Alignment.TopCenter)
                         .widthIn(max = Rhythm.column)
                         .fillMaxWidth()
-                        // The lines close up a hair under the pull, like paper that gives before it moves.
-                        .graphicsLayer {
-                            scaleY = 1f - 0.014f * pull.drawn
-                            transformOrigin = TransformOrigin(0.5f, 0f)
-                        },
-                ) {
-                    header()
-                    CompositionLocalProvider(LocalFollow provides follow) {
-                        content { pull.drawn }
-                    }
-                }
-                EndLine(end, { pull.drawn }, Modifier.widthIn(max = Rhythm.column).fillMaxWidth(), below)
-                Spacer(Modifier.height(with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }))
+                        .padding(start = PageGlassInset, end = PageGlassInset, top = statusGap + PageGlassTopGap),
+                )
+                PageBottomBar(
+                    backdrop, actions, end, onFinish,
+                    Modifier.align(Alignment.BottomCenter)
+                        .widthIn(max = Rhythm.column)
+                        .fillMaxWidth()
+                        .padding(
+                            start = PageGlassInset, end = PageGlassInset,
+                            bottom = (if (ime > 0) 0.dp else navigationGap) + PageGlassBottomGap,
+                        ),
+                )
             }
         }
-        Fade(with(density) { statusBar.toDp() } + 10.dp, colors.background)
     }
 }
 
